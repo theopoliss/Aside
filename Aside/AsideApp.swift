@@ -2,7 +2,7 @@ import SwiftData
 import SwiftUI
 
 @main
-struct JournalApp: App {
+struct AsideApp: App {
     private let container: ModelContainer
     @State private var player = Player()
 

@@ -10,3 +10,9 @@
 *.key
 *.pem
 *.mobileprovision
+
+# Xcode
+build/
+DerivedData/
+xcuserdata/
+*.xcuserstate

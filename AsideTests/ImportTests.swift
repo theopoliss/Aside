@@ -2,7 +2,7 @@ import AVFoundation
 import Foundation
 import SwiftData
 import Testing
-@testable import Journal
+@testable import Aside
 
 /// Importing recordings made elsewhere.
 extension PipelineTests {

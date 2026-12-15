@@ -2,7 +2,7 @@ import AVFoundation
 import Foundation
 import SwiftData
 import Testing
-@testable import Journal
+@testable import Aside
 
 /// Answers OpenAI requests locally, in the shapes the API documents, so the whole pipeline can run
 /// without a key. It checks our parsing and bookkeeping, not the live service.

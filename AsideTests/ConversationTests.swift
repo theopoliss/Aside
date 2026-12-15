@@ -1,7 +1,7 @@
 import Foundation
 import SwiftData
 import Testing
-@testable import Journal
+@testable import Aside
 
 extension PipelineTests {
     /// An entry that has been through the pipeline, so there is something to ask about.

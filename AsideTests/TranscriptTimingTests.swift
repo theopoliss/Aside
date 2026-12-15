@@ -1,7 +1,7 @@
 import AVFoundation
 import Foundation
 import Testing
-@testable import Journal
+@testable import Aside
 
 /// Twenty level samples per second, as `AudioAnalysis` produces.
 private func levels(seconds: Double, speech: Float = 0.7) -> [Float] {

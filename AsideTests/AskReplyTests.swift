@@ -1,5 +1,5 @@
 import Testing
-@testable import Journal
+@testable import Aside
 
 struct AskReplyTests {
     @Test func `the closing line of entry numbers is removed and read`() {

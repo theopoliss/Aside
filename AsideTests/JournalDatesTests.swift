@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import Journal
+@testable import Aside
 
 struct JournalDatesTests {
     private let calendar = Calendar(identifier: .gregorian)

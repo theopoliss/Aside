@@ -1,7 +1,7 @@
 import XCTest
 
 /// Drives the app with sample data (`-demo`), so nothing is saved and no API key is needed.
-final class JournalUITests: XCTestCase {
+final class AsideUITests: XCTestCase {
     override func setUp() {
         continueAfterFailure = false
     }

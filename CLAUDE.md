@@ -1,26 +1,26 @@
 # Aside
 
-Aside is an iOS 18+ voice journal built with Swift 6, SwiftUI, and SwiftData. All app and test code lives under `native/`. The Xcode project and scheme are named `Journal`, and the bundle identifier is `com.theoluo.journal`.
+Aside is an iOS 18+ voice journal built with Swift 6, SwiftUI, and SwiftData. The Xcode project and scheme are named `Aside`, and the bundle identifier is `com.theoluo.journal`.
 
 ## Build and test
 
 Run the following from the repository root with an installed simulator destination.
 
 ```sh
-xcodebuild test -project native/Journal.xcodeproj -scheme Journal -destination 'platform=iOS Simulator,name=iPhone 16 Pro'
+xcodebuild test -project Aside.xcodeproj -scheme Aside -destination 'platform=iOS Simulator,name=iPhone 16 Pro'
 ```
 
-The "Journal (Sample Data)" scheme launches with `-demo`: an in-memory store with sample entries and no audio. Other launch flags are listed on `Launch` in `JournalApp.swift`.
+The "Aside (Sample Data)" scheme launches with `-demo`: an in-memory store with sample entries and no audio. Other launch flags are listed on `Launch` in `AsideApp.swift`.
 
 ## Implementation notes
 
-- **Project file.** `Journal.xcodeproj` uses folder-synchronised groups, so new files under `Journal/`, `JournalTests/`, and `JournalUITests/` are picked up without editing the project.
+- **Project file.** `Aside.xcodeproj` uses folder-synchronised groups, so new files under `Aside/`, `AsideTests/`, and `AsideUITests/` are picked up without editing the project.
 - **Concurrency.** The app and unit-test targets are main-actor by default with Approachable Concurrency on. Anything that runs off the main actor is marked `nonisolated` (the API client, audio analysis, Codable payloads), and heavy work is `@concurrent`.
 - **Layout.** `Models/` (SwiftData: `Entry`, `Theme`, `Highlight`, `Passage`, `Conversation`, `ConversationTurn`; the list the container is built from is `JournalSchema.models`), `Audio/` (`Recorder`, `Player`, `AudioAnalysis`), `Services/` (`OpenAIClient`, `Transcriber`, `Pipeline`, `Importer`, `AskSession`, `Prompts`, `TextTools`, `AppConfig`), `Views/`.
 - **No polling.** `Pipeline` writes progress onto the `Entry` (`status`, `errorMessage`) and views observe it through SwiftData.
 - **Timings are estimated.** `gpt-transcribe` returns text without timestamps. `Transcriber` cuts the recording at pauses into 15 to 35 second pieces, transcribes each, and spreads sentences across their piece by length, so a segment's start is good to a few seconds. Highlights inherit that.
 - **Themes.** The per-entry model files each entry under existing themes (referred to as `t1`, `t2`, … in the prompt) or proposes a new one. Themes persist, so renames and merges stick. Each theme's "where this stands" note is rewritten by the larger model when an entry is added.
-- **One player.** `Player` is created once in `JournalApp` and shared through the environment so playback survives navigation.
+- **One player.** `Player` is created once in `AsideApp` and shared through the environment so playback survives navigation.
 - **Bottom bar.** `RootView` is a system `TabView` with its own bar hidden on every screen, because the system bar's width cannot be set. `BottomBar` (tabs in a full-width capsule, record button beside it) stands in for it. There is one `BottomBar`, laid over the whole `TabView`, and it slides away while `Chrome.showsTabs` is false (a screen is pushed, or the keyboard is up); it is removed, not hidden, because UI tests still find hidden views. `.bottomChrome(tab:depth:)` on a top-level screen keeps a gap for the bar and reports how many screens are pushed over it; `.bottomChrome()` on a pushed screen adds only the mini player. Apply either inside the `NavigationStack`, after the screen's own bottom insets; around a stack it does not reach the content.
 - **Glass tabs.** On iOS 26+ the tabs are `GlassTabStrip`: a `UISegmentedControl` inside a glass capsule, the only way to get the system tab bar's selection lens at a chosen width (technique and some code from FabBar, MIT, credited in the file). It finds the control's private `UISegment` views to put an icon and title in each, and falls back to laying them over the control if it cannot. Before iOS 26 the tabs are the SwiftUI `TabStrip` on material, which is what the simulator and the UI tests run. The glass path has never been run here: no iOS 26+ simulator runtime is installed.
 - **Ask.** A chat: messages in bubbles on the right, replies as plain text, and under each reply at most four entries it rests on (entries, not moments). The model is given numbered entries (summary plus the closest passages) and ends its reply with a line `ENTRIES: 3, 1`, which `AskReply.parse` removes, also while the reply is streaming. `AskReply.blocks` splits a reply into paragraphs and list items; bold and italics go through `AttributedString(markdown:)`. With `-demo` and no client passed, `AskSession` streams a canned reply from `DemoData`, which is what the UI test drives. The newest message is scrolled to the top with a full page of room reserved beneath it (`pageHeight`), sized from the whole page and not the visible area, which changes as the keyboard leaves. `pageHeight` is measured outside the composer and tab-bar insets (measured inside them it wobbled every frame while they animated), and the scroll is issued from a `.task(id:)`, not `onChange`, so that the message exists by the time it is asked for.

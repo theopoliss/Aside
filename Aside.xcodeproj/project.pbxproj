@@ -12,38 +12,38 @@
 			containerPortal = A10000000000000000000009 /* Project object */;
 			proxyType = 1;
 			remoteGlobalIDString = A10000000000000000000006;
-			remoteInfo = Journal;
+			remoteInfo = Aside;
 		};
 		C10000000000000000000009 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = A10000000000000000000009 /* Project object */;
 			proxyType = 1;
 			remoteGlobalIDString = A10000000000000000000006;
-			remoteInfo = Journal;
+			remoteInfo = Aside;
 		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
-		A10000000000000000000001 /* Journal.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Journal.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A10000000000000000000001 /* Aside.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Aside.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		A1000000000000000000000E /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
-		B10000000000000000000001 /* JournalTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = JournalTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
-		C10000000000000000000001 /* JournalUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = JournalUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		B10000000000000000000001 /* AsideTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = AsideTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		C10000000000000000000001 /* AsideUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = AsideUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
-		A10000000000000000000002 /* Journal */ = {
+		A10000000000000000000002 /* Aside */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
-			path = Journal;
+			path = Aside;
 			sourceTree = "<group>";
 		};
-		B10000000000000000000002 /* JournalTests */ = {
+		B10000000000000000000002 /* AsideTests */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
-			path = JournalTests;
+			path = AsideTests;
 			sourceTree = "<group>";
 		};
-		C10000000000000000000002 /* JournalUITests */ = {
+		C10000000000000000000002 /* AsideUITests */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
-			path = JournalUITests;
+			path = AsideUITests;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -76,9 +76,9 @@
 		A10000000000000000000004 = {
 			isa = PBXGroup;
 			children = (
-				A10000000000000000000002 /* Journal */,
-				B10000000000000000000002 /* JournalTests */,
-				C10000000000000000000002 /* JournalUITests */,
+				A10000000000000000000002 /* Aside */,
+				B10000000000000000000002 /* AsideTests */,
+				C10000000000000000000002 /* AsideUITests */,
 				A1000000000000000000000E /* Info.plist */,
 				A10000000000000000000005 /* Products */,
 			);
@@ -87,9 +87,9 @@
 		A10000000000000000000005 /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				A10000000000000000000001 /* Journal.app */,
-				B10000000000000000000001 /* JournalTests.xctest */,
-				C10000000000000000000001 /* JournalUITests.xctest */,
+				A10000000000000000000001 /* Aside.app */,
+				B10000000000000000000001 /* AsideTests.xctest */,
+				C10000000000000000000001 /* AsideUITests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -97,9 +97,9 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
-		A10000000000000000000006 /* Journal */ = {
+		A10000000000000000000006 /* Aside */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = A1000000000000000000000C /* Build configuration list for PBXNativeTarget "Journal" */;
+			buildConfigurationList = A1000000000000000000000C /* Build configuration list for PBXNativeTarget "Aside" */;
 			buildPhases = (
 				A10000000000000000000007 /* Sources */,
 				A10000000000000000000003 /* Frameworks */,
@@ -110,18 +110,18 @@
 			dependencies = (
 			);
 			fileSystemSynchronizedGroups = (
-				A10000000000000000000002 /* Journal */,
+				A10000000000000000000002 /* Aside */,
 			);
-			name = Journal;
+			name = Aside;
 			packageProductDependencies = (
 			);
-			productName = Journal;
-			productReference = A10000000000000000000001 /* Journal.app */;
+			productName = Aside;
+			productReference = A10000000000000000000001 /* Aside.app */;
 			productType = "com.apple.product-type.application";
 		};
-		B10000000000000000000006 /* JournalTests */ = {
+		B10000000000000000000006 /* AsideTests */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = B1000000000000000000000C /* Build configuration list for PBXNativeTarget "JournalTests" */;
+			buildConfigurationList = B1000000000000000000000C /* Build configuration list for PBXNativeTarget "AsideTests" */;
 			buildPhases = (
 				B10000000000000000000007 /* Sources */,
 				B10000000000000000000003 /* Frameworks */,
@@ -133,18 +133,18 @@
 				B1000000000000000000000A /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
-				B10000000000000000000002 /* JournalTests */,
+				B10000000000000000000002 /* AsideTests */,
 			);
-			name = JournalTests;
+			name = AsideTests;
 			packageProductDependencies = (
 			);
-			productName = JournalTests;
-			productReference = B10000000000000000000001 /* JournalTests.xctest */;
+			productName = AsideTests;
+			productReference = B10000000000000000000001 /* AsideTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
 		};
-		C10000000000000000000006 /* JournalUITests */ = {
+		C10000000000000000000006 /* AsideUITests */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = C1000000000000000000000C /* Build configuration list for PBXNativeTarget "JournalUITests" */;
+			buildConfigurationList = C1000000000000000000000C /* Build configuration list for PBXNativeTarget "AsideUITests" */;
 			buildPhases = (
 				C10000000000000000000007 /* Sources */,
 				C10000000000000000000003 /* Frameworks */,
@@ -156,13 +156,13 @@
 				C1000000000000000000000A /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
-				C10000000000000000000002 /* JournalUITests */,
+				C10000000000000000000002 /* AsideUITests */,
 			);
-			name = JournalUITests;
+			name = AsideUITests;
 			packageProductDependencies = (
 			);
-			productName = JournalUITests;
-			productReference = C10000000000000000000001 /* JournalUITests.xctest */;
+			productName = AsideUITests;
+			productReference = C10000000000000000000001 /* AsideUITests.xctest */;
 			productType = "com.apple.product-type.bundle.ui-testing";
 		};
 /* End PBXNativeTarget section */
@@ -188,7 +188,7 @@
 					};
 				};
 			};
-			buildConfigurationList = A1000000000000000000000B /* Build configuration list for PBXProject "Journal" */;
+			buildConfigurationList = A1000000000000000000000B /* Build configuration list for PBXProject "Aside" */;
 			developmentRegion = en;
 			hasScannedForEncodings = 0;
 			knownRegions = (
@@ -202,9 +202,9 @@
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
-				A10000000000000000000006 /* Journal */,
-				B10000000000000000000006 /* JournalTests */,
-				C10000000000000000000006 /* JournalUITests */,
+				A10000000000000000000006 /* Aside */,
+				B10000000000000000000006 /* AsideTests */,
+				C10000000000000000000006 /* AsideUITests */,
 			);
 		};
 /* End PBXProject section */
@@ -260,12 +260,12 @@
 /* Begin PBXTargetDependency section */
 		B1000000000000000000000A /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
-			target = A10000000000000000000006 /* Journal */;
+			target = A10000000000000000000006 /* Aside */;
 			targetProxy = B10000000000000000000009 /* PBXContainerItemProxy */;
 		};
 		C1000000000000000000000A /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
-			target = A10000000000000000000006 /* Journal */;
+			target = A10000000000000000000006 /* Aside */;
 			targetProxy = C10000000000000000000009 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
@@ -387,7 +387,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.theoluo.journal.JournalTests;
+				PRODUCT_BUNDLE_IDENTIFIER = com.theoluo.journal.AsideTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
@@ -395,7 +395,7 @@
 				SWIFT_EMIT_LOC_STRINGS = NO;
 				SWIFT_VERSION = 6.0;
 				TARGETED_DEVICE_FAMILY = 1;
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Journal.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Journal";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Aside.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Aside";
 			};
 			name = Debug;
 		};
@@ -408,7 +408,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.theoluo.journal.JournalTests;
+				PRODUCT_BUNDLE_IDENTIFIER = com.theoluo.journal.AsideTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
@@ -416,7 +416,7 @@
 				SWIFT_EMIT_LOC_STRINGS = NO;
 				SWIFT_VERSION = 6.0;
 				TARGETED_DEVICE_FAMILY = 1;
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Journal.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Journal";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Aside.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Aside";
 			};
 			name = Release;
 		};
@@ -428,13 +428,13 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.theoluo.journal.JournalUITests;
+				PRODUCT_BUNDLE_IDENTIFIER = com.theoluo.journal.AsideUITests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SWIFT_EMIT_LOC_STRINGS = NO;
 				SWIFT_VERSION = 6.0;
 				TARGETED_DEVICE_FAMILY = 1;
-				TEST_TARGET_NAME = Journal;
+				TEST_TARGET_NAME = Aside;
 			};
 			name = Debug;
 		};
@@ -446,20 +446,20 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.theoluo.journal.JournalUITests;
+				PRODUCT_BUNDLE_IDENTIFIER = com.theoluo.journal.AsideUITests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SWIFT_EMIT_LOC_STRINGS = NO;
 				SWIFT_VERSION = 6.0;
 				TARGETED_DEVICE_FAMILY = 1;
-				TEST_TARGET_NAME = Journal;
+				TEST_TARGET_NAME = Aside;
 			};
 			name = Release;
 		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
-		A1000000000000000000000B /* Build configuration list for PBXProject "Journal" */ = {
+		A1000000000000000000000B /* Build configuration list for PBXProject "Aside" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				A1000000000000000000000F /* Debug */,
@@ -468,7 +468,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		A1000000000000000000000C /* Build configuration list for PBXNativeTarget "Journal" */ = {
+		A1000000000000000000000C /* Build configuration list for PBXNativeTarget "Aside" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				A10000000000000000000011 /* Debug */,
@@ -477,7 +477,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		B1000000000000000000000C /* Build configuration list for PBXNativeTarget "JournalTests" */ = {
+		B1000000000000000000000C /* Build configuration list for PBXNativeTarget "AsideTests" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				B10000000000000000000011 /* Debug */,
@@ -486,7 +486,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		C1000000000000000000000C /* Build configuration list for PBXNativeTarget "JournalUITests" */ = {
+		C1000000000000000000000C /* Build configuration list for PBXNativeTarget "AsideUITests" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				C10000000000000000000011 /* Debug */,
