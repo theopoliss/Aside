@@ -57,7 +57,7 @@ final class JournalUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Play"].waitForExistence(timeout: 3))
 
         // Leaving the entry keeps it loaded in the mini player.
-        app.navigationBars.buttons["Journal"].tap()
+        app.navigationBars.buttons["Aside"].tap()
         XCTAssertTrue(app.buttons["Close player"].waitForExistence(timeout: 3))
         snapshot("mini-player")
         // The mini player sits above the tab bar, not on top of it.
@@ -227,7 +227,7 @@ final class JournalUITests: XCTestCase {
 
         // A plain tap still works.
         journal.tap()
-        XCTAssertTrue(app.navigationBars["Journal"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.navigationBars["Aside"].waitForExistence(timeout: 3))
         XCTAssertTrue(journal.isSelected)
     }
 
@@ -241,7 +241,7 @@ final class JournalUITests: XCTestCase {
         let confirm = app.buttons["Delete Entry"]
         XCTAssertTrue(confirm.waitForExistence(timeout: 3))
         confirm.tap()
-        XCTAssertTrue(app.navigationBars["Journal"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.navigationBars["Aside"].waitForExistence(timeout: 3))
         XCTAssertFalse(app.staticTexts[title].exists)
     }
 

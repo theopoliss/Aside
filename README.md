@@ -1,14 +1,21 @@
-# LLM Journal
+# Aside
 
-A voice-first journaling app with AI-powered transcription, conversation, and automatic organization.
+Aside is a voice journal for iPhone built with SwiftUI and SwiftData. Record or import audio, review transcripts and highlights, browse themes, and ask questions about past entries.
 
-### Journaling Modes
+## Run the app
 
-- **Solo Mode**: Record voice journals that are automatically transcribed and summarized
-- **Conversational Mode**: Have interactive conversations with an AI journaling companion that asks follow-up questions
+Open [native/Journal.xcodeproj](native/Journal.xcodeproj) in Xcode and select an iPhone running iOS 18 or later. The project uses Swift 6 and has no third-party dependencies.
 
-### Smart Organization
+- Choose **Journal (Sample Data)** to explore the interface with temporary entries and sample replies. This scheme needs no API key.
+- Choose **Journal** to save recordings and entries. Add your OpenAI API key in Settings to enable transcription and analysis.
 
-- **Automatic Clustering**: AI analyzes your entries and groups them into 5-10 topic-based folders using semantic similarity
-- **Rule-Based Folders**: Create custom folders with filters for date ranges, keywords, and topics
-- **Manual Folders**: Traditional folder organization for manual categorization
+## Test
+
+Run the tests from the repository root with an installed simulator destination.
+
+```sh
+xcodebuild test -project native/Journal.xcodeproj -scheme Journal \
+  -destination 'platform=iOS Simulator,name=iPhone 16 Pro'
+```
+
+The app source lives in `native/Journal/`. Unit and UI tests live in `native/JournalTests/` and `native/JournalUITests/`.

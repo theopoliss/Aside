@@ -115,6 +115,14 @@ nonisolated enum AudioAnalysis {
         try await session.export(to: destination, as: .m4a)
     }
 
+    /// Rewrites a whole audio file as AAC in an .m4a file, the form the app records in.
+    static func convert(_ url: URL, to destination: URL) async throws {
+        guard let session = AVAssetExportSession(asset: AVURLAsset(url: url), presetName: AVAssetExportPresetAppleM4A) else {
+            throw AppError(message: "Could not read this audio file.")
+        }
+        try await session.export(to: destination, as: .m4a)
+    }
+
     /// Splits a piece's text into sentences and spreads them across the spoken part of the piece in
     /// proportion to their length. Timings are estimates, bounded by the piece they belong to.
     static func segments(for text: String, in range: Range<Double>, levels: [Float], threshold: Float) -> [Segment] {

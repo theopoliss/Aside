@@ -48,6 +48,7 @@ final class Chrome {
 struct RootView: View {
     @Environment(\.modelContext) private var context
     @State private var chrome = Chrome()
+    @State private var importResult: String?
 
     var body: some View {
         // A system TabView keeps each tab's state and hides the other tabs from VoiceOver. Its own
@@ -75,6 +76,20 @@ struct RootView: View {
         .environment(chrome)
         .fullScreenCover(isPresented: $chrome.isRecording) {
             RecordView()
+        }
+        // A recording sent here from another app's share sheet.
+        .onOpenURL { url in
+            guard url.isFileURL else { return }
+            chrome.tab = .journal
+            Task {
+                let outcome = await Importer.importFiles(at: [url], in: context)
+                importResult = outcome.summary + Importer.keyReminder(after: outcome)
+            }
+        }
+        .alert("Import", isPresented: Binding(get: { importResult != nil }, set: { if !$0 { importResult = nil } })) {
+            Button("OK") {}
+        } message: {
+            Text(importResult ?? "")
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
             chrome.keyboardVisible = true

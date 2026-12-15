@@ -14,6 +14,11 @@ struct SettingsView: View {
                     SecureField("sk-…", text: $apiKey)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
+                        // Saved as it is typed, like the fields below, so that swiping the
+                        // sheet away keeps it and an import started from here can use it.
+                        .onChange(of: apiKey) {
+                            AppConfig.apiKey = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+                        }
                 } header: {
                     Text("OpenAI API Key")
                 } footer: {
@@ -29,15 +34,14 @@ struct SettingsView: View {
                 } footer: {
                     Text("“Each entry” writes titles, summaries and highlights, and files entries under themes. “Across entries” writes theme notes and answers questions. Leave a field empty to use the default shown.")
                 }
+
+                ImportSection()
             }
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") {
-                        AppConfig.apiKey = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
-                        dismiss()
-                    }
+                    Button("Done") { dismiss() }
                 }
             }
         }

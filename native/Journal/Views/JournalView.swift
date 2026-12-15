@@ -65,7 +65,7 @@ struct JournalView: View {
                     ContentUnavailableView.search(text: search)
                 }
             }
-            .navigationTitle("Journal")
+            .navigationTitle("Aside")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Settings", systemImage: "gearshape") { showingSettings = true }

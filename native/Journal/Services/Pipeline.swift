@@ -25,16 +25,43 @@ nonisolated struct EntryAnalysis: Decodable, Sendable {
 /// Progress is written to the entry as it happens, and the UI observes the entry, so nothing polls.
 enum Pipeline {
     private static var running: Set<UUID> = []
+    /// Entries are worked on a few at a time, so that importing a hundred recordings does not
+    /// send a hundred recordings' worth of requests at once. Something the user has just done (a
+    /// new recording, Try Again) goes to the front; imports and work resumed at launch queue up
+    /// behind, in the order given.
+    private static let limit = 2
+    private static var active = 0
+    private static var waiting: [CheckedContinuation<Void, Never>] = []
 
-    static func start(_ entry: Entry, in context: ModelContext) {
+    static func start(_ entry: Entry, in context: ModelContext, behindOthers: Bool = false) {
         let id = entry.id
         guard running.insert(id).inserted else { return }
         Task {
+            await takeTurn(atFront: !behindOthers)
             // Gives the work a short grace period if the user locks the phone straight after recording.
             let background = UIApplication.shared.beginBackgroundTask(withName: "Process entry")
-            await process(entry, in: context)
+            if isAlive(entry) {
+                await process(entry, in: context)
+            }
             running.remove(id)
             UIApplication.shared.endBackgroundTask(background)
+            passTurn()
+        }
+    }
+
+    private static func takeTurn(atFront: Bool) async {
+        if active < limit {
+            active += 1
+        } else {
+            await withCheckedContinuation { atFront ? waiting.insert($0, at: 0) : waiting.append($0) }
+        }
+    }
+
+    private static func passTurn() {
+        if waiting.isEmpty {
+            active -= 1
+        } else {
+            waiting.removeFirst().resume()
         }
     }
 
@@ -53,10 +80,11 @@ enum Pipeline {
     /// finished entry that is not yet searchable.
     static func resumeUnfinished(in context: ModelContext) {
         guard AppConfig.hasAPIKey else { return }
-        let entries = (try? context.fetch(FetchDescriptor<Entry>())) ?? []
+        // Oldest first, so that themes take shape in the order things happened.
+        let entries = (try? context.fetch(FetchDescriptor<Entry>(sortBy: [SortDescriptor(\.createdAt)]))) ?? []
         for entry in entries {
             if entry.isProcessing {
-                start(entry, in: context)
+                start(entry, in: context, behindOthers: true)
             } else if entry.status == .ready, entry.passages.isEmpty, !entry.transcript.isEmpty {
                 Task {
                     guard let client = try? OpenAIClient.current() else { return }
