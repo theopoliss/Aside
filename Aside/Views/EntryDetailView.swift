@@ -12,6 +12,7 @@ struct EntryDetailView: View {
     @State private var hasStarted = false
     @State private var isRenaming = false
     @State private var draftTitle = ""
+    @State private var showPlan = false
     @State private var confirmingDelete = false
 
     var body: some View {
@@ -28,6 +29,9 @@ struct EntryDetailView: View {
             VStack(alignment: .leading, spacing: 26) {
                 header
                 status
+                    .sheet(isPresented: $showPlan, onDismiss: { Pipeline.resumeUnfinished(in: context) }) {
+                        SettingsView()
+                    }
                 if !entry.highlights.isEmpty {
                     DetailSection("Highlights") {
                         VStack(alignment: .leading, spacing: 14) {
@@ -125,25 +129,33 @@ struct EntryDetailView: View {
 
     @ViewBuilder
     private var status: some View {
-        switch entry.status {
-        case .transcribing, .analyzing:
-            HStack(spacing: 10) {
-                ProgressView()
-                Text(entry.status == .transcribing ? "Transcribing your recording…" : "Writing the summary…")
-                    .foregroundStyle(.secondary)
+        if entry.status != .ready && !Pipeline.processingEnabled && (!Launch.isDemo || entry.status == .local) {
+            Text("Saved on this iPhone.")
+                .foregroundStyle(.secondary)
+            if !Launch.isDemo {
+                Button("AI settings") { showPlan = true }
             }
-        case .failed:
-            VStack(alignment: .leading, spacing: 12) {
-                Text(entry.errorMessage ?? "Processing failed.")
-                    .foregroundStyle(.red)
-                Button("Try Again") {
-                    Pipeline.reprocess(entry, retranscribe: false, in: context)
+        } else {
+            switch entry.status {
+            case .local:
+                Button("Transcribe") { Pipeline.reprocess(entry, retranscribe: true, in: context) }
+            case .transcribing, .analyzing:
+                HStack(spacing: 10) {
+                    ProgressView()
+                    Text(entry.status == .transcribing ? "Transcribing your recording…" : "Writing the summary…")
+                        .foregroundStyle(.secondary)
                 }
-                .buttonStyle(.bordered)
-                .buttonBorderShape(.capsule)
+            case .failed:
+                VStack(alignment: .leading, spacing: 12) {
+                    Text(entry.errorMessage ?? "Processing failed.").foregroundStyle(.secondary)
+                    if Pipeline.processingEnabled {
+                        Button("Try Again") { Pipeline.reprocess(entry, retranscribe: false, in: context) }
+                        Button("View AI allowance") { showPlan = true }
+                    }
+                }
+            case .ready:
+                EmptyView()
             }
-        case .ready:
-            EmptyView()
         }
     }
 
@@ -156,7 +168,7 @@ struct EntryDetailView: View {
             ShareLink(item: entry.audioURL) {
                 Label("Share Recording", systemImage: "square.and.arrow.up")
             }
-            if !entry.isProcessing {
+            if !entry.isProcessing && entry.status != .local && Pipeline.processingEnabled {
                 Button("Transcribe Again", systemImage: "arrow.clockwise") {
                     Pipeline.reprocess(entry, retranscribe: true, in: context)
                 }

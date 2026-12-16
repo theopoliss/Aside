@@ -13,7 +13,7 @@ nonisolated final class StubOpenAI: URLProtocol, @unchecked Sendable {
     static func client(failing: Bool = false) -> OpenAIClient {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [StubOpenAI.self]
-        return OpenAIClient(apiKey: failing ? "bad-key" : "test-key", session: URLSession(configuration: configuration))
+        return OpenAIClient(baseURL: URL(string: "https://test.invalid")!, session: URLSession(configuration: configuration)) { ["X-Aside-App": failing ? "invalid" : "fixture"] }
     }
 
     override class func canInit(with request: URLRequest) -> Bool { true }
@@ -29,8 +29,8 @@ nonisolated final class StubOpenAI: URLProtocol, @unchecked Sendable {
     }
 
     private static func respond(to request: URLRequest) -> (Int, String, String) {
-        if request.value(forHTTPHeaderField: "Authorization") == "Bearer bad-key" {
-            return (401, "application/json", #"{"error": {"message": "Incorrect API key provided."}}"#)
+        if request.value(forHTTPHeaderField: "X-Aside-App") == "invalid" {
+            return (401, "application/json", #"{"error": {"message": "Couldn’t verify your App Store purchase."}}"#)
         }
         let body = request.bodyText
         switch request.url?.lastPathComponent {
@@ -200,8 +200,45 @@ struct PipelineTests {
         await Pipeline.process(entry, client: StubOpenAI.client(failing: true), in: context)
 
         #expect(entry.status == .failed)
-        #expect(entry.errorMessage == "Incorrect API key provided.")
+        #expect(entry.errorMessage == "Couldn’t verify your App Store purchase.")
         #expect(FileManager.default.fileExists(atPath: entry.audioURL.path))
+    }
+
+    @Test func `a failed retranscription preserves the previous text and timings`() async throws {
+        let entry = try makeEntry()
+        defer { try? FileManager.default.removeItem(at: entry.audioURL) }
+        entry.transcript = "Original transcript"
+        entry.segments = [Segment(start: 0, end: 1.5, text: entry.transcript)]
+        let original = entry.segments
+        entry.status = .transcribing
+        await Pipeline.process(entry, client: StubOpenAI.client(failing: true), in: context)
+        #expect(entry.status == .failed)
+        #expect(entry.transcript == "Original transcript")
+        #expect(entry.segments == original)
+
+        entry.status = .transcribing
+        await Pipeline.process(entry, client: StubOpenAI.client(), in: context)
+        #expect(entry.status == .ready)
+        #expect(entry.transcript == StubOpenAI.transcript)
+        #expect(entry.segments != original)
+    }
+
+    @Test func `saved recordings can remain local without being marked failed`() async throws {
+        let recording = Recording(fileName: "test.m4a", duration: 5, waveform: [0.4])
+        let local = recording.journalEntry(process: false)
+        context.insert(local)
+        try context.save()
+        await Pipeline.process(local, client: StubOpenAI.client(), in: context)
+        #expect(local.status == .local)
+        #expect(!local.isProcessing)
+        #expect(local.errorMessage == nil)
+        #expect(recording.journalEntry(process: true).status == .transcribing)
+
+        let short = Recording(fileName: "brief.m4a", duration: 0.6, waveform: [0.3])
+        let kept = short.journalEntry(process: true)
+        #expect(kept.status == .local)
+        #expect(kept.audioFileName == short.fileName)
+        #expect(kept.duration == 0.6)
     }
 
     @Test func `a long recording is transcribed in pieces with timings in each`() async throws {
@@ -243,7 +280,7 @@ struct PipelineTests {
         await session.ask("What did I decide?", in: context, client: StubOpenAI.client(failing: true))
 
         let turn = try #require(session.turns.first)
-        #expect(turn.error == "Incorrect API key provided.")
+        #expect(turn.error == "Couldn’t verify your App Store purchase.")
         #expect(turn.answer.isEmpty)
         #expect(!turn.isLoading)
         #expect(!session.isBusy)

@@ -1,0 +1,52 @@
+{
+  "identifier" : "7D84C9BA",
+  "nonRenewingSubscriptions" : [],
+  "products" : [],
+  "settings" : {
+    "_failTransactionsEnabled" : false,
+    "_locale" : "en_US",
+    "_storefront" : "USA",
+    "_storeKitErrors" : []
+  },
+  "subscriptionGroups" : [
+    {
+      "id" : "36E2175B",
+      "localizations" : [
+        {
+          "description" : "Monthly AI minutes for your voice journal.",
+          "displayName" : "Aside Plus",
+          "locale" : "en_US"
+        }
+      ],
+      "name" : "Aside Plus",
+      "subscriptions" : [
+        {
+          "adHocOffers" : [],
+          "codeOffers" : [],
+          "displayPrice" : "4.99",
+          "familyShareable" : false,
+          "groupNumber" : 1,
+          "internalID" : "8A94B270",
+          "introductoryOffer" : null,
+          "localizations" : [
+            {
+              "description" : "300 AI audio minutes per month.",
+              "displayName" : "Aside Plus Monthly",
+              "locale" : "en_US"
+            }
+          ],
+          "productID" : "com.theoluo.journal.plus.monthly",
+          "recurringSubscriptionPeriod" : "P1M",
+          "referenceName" : "Aside Plus Monthly",
+          "subscriptionGroupID" : "36E2175B",
+          "type" : "RecurringSubscription",
+          "winbackOffers" : []
+        }
+      ]
+    }
+  ],
+  "version" : {
+    "major" : 3,
+    "minor" : 0
+  }
+}

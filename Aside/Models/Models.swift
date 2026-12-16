@@ -9,7 +9,7 @@ nonisolated struct Segment: Codable, Hashable, Sendable {
 }
 
 enum EntryStatus: String {
-    case transcribing, analyzing, ready, failed
+    case local, transcribing, analyzing, ready, failed
 }
 
 @Model

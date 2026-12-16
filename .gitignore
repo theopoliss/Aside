@@ -16,3 +16,12 @@ build/
 DerivedData/
 xcuserdata/
 *.xcuserstate
+
+# Local service credentials and generated files
+.env*
+.secret*
+node_modules/
+.firebase/
+firebase-debug*.log
+*service-account*.json
+*firebase-adminsdk*.json

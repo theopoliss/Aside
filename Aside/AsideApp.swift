@@ -3,7 +3,7 @@ import SwiftUI
 
 @main
 struct AsideApp: App {
-    private let container: ModelContainer
+    private let container: ModelContainer?
     @State private var player = Player()
 
     init() {
@@ -13,19 +13,25 @@ struct AsideApp: App {
         do {
             container = try ModelContainer(for: schema, configurations: configuration)
         } catch {
-            fatalError("Could not open the journal database: \(error)")
+            container = nil
         }
         #if DEBUG
-        if Launch.isDemo { DemoData.seed(into: container.mainContext) }
+        if Launch.isDemo, let container { DemoData.seed(into: container.mainContext) }
         #endif
     }
 
     var body: some Scene {
         WindowGroup {
-            RootView()
-                .environment(player)
+            if let container {
+                RootView()
+                    .environment(player)
+                    .modelContainer(container)
+                    .task { if !Launch.isDemo { await Subscription.listen() } }
+            } else {
+                ContentUnavailableView("Couldn’t open your journal", systemImage: "externaldrive.badge.exclamationmark",
+                    description: Text("Check iPhone storage and reopen Aside. Keep the app installed to protect your recordings."))
+            }
         }
-        .modelContainer(container)
     }
 }
 

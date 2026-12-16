@@ -15,6 +15,8 @@ enum Importer {
         var duplicates = 0
         /// Names of files that could not be read.
         var failed: [String] = []
+        /// Copies that could not be committed to the journal.
+        var notSaved: [String] = []
 
         var summary: String {
             var sentences: [String] = []
@@ -27,6 +29,10 @@ enum Importer {
             if !failed.isEmpty {
                 let names = failed.prefix(3).joined(separator: ", ") + (failed.count > 3 ? " and \(failed.count - 3) more" : "")
                 sentences.append("Could not read \(names).")
+            }
+            if !notSaved.isEmpty {
+                let names = notSaved.prefix(3).joined(separator: ", ") + (notSaved.count > 3 ? " and \(notSaved.count - 3) more" : "")
+                sentences.append("Could not save \(names). Check available storage and try again.")
             }
             return sentences.isEmpty ? "No recordings were found." : sentences.joined(separator: " ")
         }
@@ -46,8 +52,10 @@ enum Importer {
         let scoped = urls.filter { $0.startAccessingSecurityScopedResource() }
         defer { scoped.forEach { $0.stopAccessingSecurityScopedResource() } }
 
+        // An import begun without consent stays local, even if Settings changes mid-import.
+        let process = startProcessing && Pipeline.processingEnabled
         let existing = (try? context.fetch(FetchDescriptor<Entry>())) ?? []
-        var known = existing.map { (date: $0.createdAt, duration: $0.duration) }
+        var known = existing.map { (date: $0.createdAt, duration: $0.duration, waveform: $0.waveformData) }
 
         let files = expand(urls)
         var outcome = Outcome()
@@ -60,29 +68,36 @@ enum Importer {
             }
             do {
                 let recording = try await recording(from: url)
-                if known.contains(where: { abs($0.date.timeIntervalSince(recording.createdAt)) < 1 && abs($0.duration - recording.duration) < 0.1 }) {
+                // Several exports can share a timestamp and duration. Check the audio too.
+                let waveform = recording.waveform.packed
+                if known.contains(where: {
+                    abs($0.date.timeIntervalSince(recording.createdAt)) < 1 &&
+                    abs($0.duration - recording.duration) < 0.1 && $0.waveform == waveform
+                }) {
                     try? FileManager.default.removeItem(at: Recordings.url(for: recording.fileName))
                     outcome.duplicates += 1
                     continue
                 }
-                known.append((recording.createdAt, recording.duration))
-                let entry = Entry(fileName: recording.fileName, duration: recording.duration, waveform: recording.waveform, createdAt: recording.createdAt)
-                context.insert(entry)
-                added.append(entry)
-                outcome.recordings += 1
+                do {
+                    let entry = try recording.persist(in: context, process: process && Pipeline.processingEnabled)
+                    known.append((recording.createdAt, recording.duration, waveform))
+                    if entry.isProcessing { added.append(entry) }
+                    outcome.recordings += 1
+                    removeInboxCopy(of: url)
+                } catch {
+                    Log.pipeline.error("Import could not be saved: \(error.localizedDescription, privacy: .private)")
+                    outcome.notSaved.append(url.lastPathComponent)
+                }
             } catch {
-                Log.pipeline.error("Import failed for \(url.lastPathComponent, privacy: .public): \(error.localizedDescription, privacy: .public)")
+                Log.pipeline.error("Import failed for \(url.lastPathComponent, privacy: .private): \(error.localizedDescription, privacy: .private)")
                 outcome.failed.append(url.lastPathComponent)
             }
         }
         progress(files.count, files.count)
-        try? context.save()
-        removeInboxCopies(of: urls)
 
-        if startProcessing {
-            for entry in added.sorted(by: { $0.createdAt < $1.createdAt }) {
-                Pipeline.start(entry, in: context, behindOthers: true)
-            }
+        let pending = added.filter { $0.modelContext != nil && !$0.isDeleted }
+        for entry in pending.sorted(by: { $0.createdAt < $1.createdAt }) {
+            Pipeline.start(entry, in: context, behindOthers: true)
         }
         return outcome
     }
@@ -119,9 +134,9 @@ enum Importer {
 
     /// A file sent from another app's share sheet is copied into `Documents/Inbox` first. Once
     /// imported, that copy has done its job.
-    private nonisolated static func removeInboxCopies(of urls: [URL]) {
+    private nonisolated static func removeInboxCopy(of url: URL) {
         let inbox = URL.documentsDirectory.appending(path: "Inbox", directoryHint: .isDirectory).standardizedFileURL.path
-        for url in urls where url.standardizedFileURL.path.hasPrefix(inbox + "/") {
+        if url.standardizedFileURL.path.hasPrefix(inbox + "/") {
             try? FileManager.default.removeItem(at: url)
         }
     }
@@ -140,6 +155,24 @@ enum Importer {
         let duration: Double
         let waveform: [Float]
         let createdAt: Date
+
+        /// Commit each entry before counting it or removing its Inbox source. A failed
+        /// insert should never roll back unrelated work in the shared model context.
+        @MainActor func persist(
+            in context: ModelContext, process: Bool, save: (ModelContext) throws -> Void = { try $0.save() }
+        ) throws -> Entry {
+            let entry = Entry(fileName: fileName, duration: duration, waveform: waveform, createdAt: createdAt)
+            entry.status = process ? .transcribing : .local
+            context.insert(entry)
+            do {
+                try save(context)
+                return entry
+            } catch {
+                context.delete(entry)
+                try? FileManager.default.removeItem(at: Recordings.url(for: fileName))
+                throw error
+            }
+        }
     }
 
     /// Copies an audio file into the app's recordings and measures it.

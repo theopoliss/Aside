@@ -45,7 +45,8 @@ extension PipelineTests {
         #expect(abs(entry.duration - 4) < 0.2)
         #expect(entry.waveform.count == 110)
         #expect(entry.title.isEmpty, "the model names it, as it does a new recording")
-        #expect(entry.status == .transcribing)
+        #expect(entry.status == .local)
+        #expect(!entry.isProcessing)
         #expect(abs(entry.createdAt.timeIntervalSinceNow) < 120)
     }
 
@@ -101,6 +102,42 @@ extension PipelineTests {
         let again = await Importer.importFiles(at: [folder.appending(path: "export")], in: context, startProcessing: false)
         #expect(again == Importer.Outcome(duplicates: 2, failed: ["Broken.m4a"]))
         #expect(try allEntries().count == 2)
+    }
+
+    @Test func `recordings with matching dates and durations but different audio are both kept`() async throws {
+        let folder = try makeFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let speech = folder.appending(path: "20250301 104500-A.m4a")
+        let silence = folder.appending(path: "20250301 104500-B.m4a")
+        try makeRecording(at: speech, seconds: 2)
+        try makeRecording(at: silence, seconds: 2, tone: 0)
+        let result = await Importer.importFiles(at: [speech, silence], in: context, startProcessing: false)
+        let entries = try allEntries()
+        defer { entries.forEach { try? FileManager.default.removeItem(at: $0.audioURL) } }
+        #expect(result == Importer.Outcome(recordings: 2))
+        #expect(entries.count == 2)
+        #expect(entries.allSatisfy { $0.status == .local })
+    }
+
+    @Test func `a failed import save removes just the uncommitted copy`() throws {
+        let other = try makeEntry()
+        defer { try? FileManager.default.removeItem(at: other.audioURL) }
+        let name = "copy-\(UUID().uuidString).m4a"
+        let copy = Recordings.url(for: name)
+        defer { try? FileManager.default.removeItem(at: copy) }
+        try FileManager.default.copyItem(at: other.audioURL, to: copy)
+        let recording = Importer.ImportedRecording(fileName: name, duration: other.duration, waveform: [], createdAt: .now)
+        do {
+            _ = try recording.persist(in: context, process: false) { _ in throw CocoaError(.fileWriteOutOfSpace) }
+            Issue.record("An unsuccessful save must not report success.")
+        } catch let error as CocoaError {
+            #expect(error.code == .fileWriteOutOfSpace)
+        }
+        #expect(!FileManager.default.fileExists(atPath: copy.path))
+        #expect(FileManager.default.fileExists(atPath: other.audioURL.path))
+        try context.save()
+        #expect(try allEntries().map(\.id) == [other.id])
+        #expect(Importer.Outcome(notSaved: [name]).summary.contains("Could not save"))
     }
 
     @Test func `the result of an import is put into words`() {

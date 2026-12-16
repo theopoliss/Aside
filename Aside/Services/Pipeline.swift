@@ -33,14 +33,19 @@ enum Pipeline {
     private static var active = 0
     private static var waiting: [CheckedContinuation<Void, Never>] = []
 
+    // Consent covers new recordings only. Never enqueue a local entry on launch or
+    // when settings change. The user can explicitly request it through reprocess.
+    static var processingEnabled: Bool { AppConfig.processingEnabled }
+
     static func start(_ entry: Entry, in context: ModelContext, behindOthers: Bool = false) {
+        guard entry.isProcessing, processingEnabled else { return }
         let id = entry.id
         guard running.insert(id).inserted else { return }
         Task {
             await takeTurn(atFront: !behindOthers)
             // Gives the work a short grace period if the user locks the phone straight after recording.
             let background = UIApplication.shared.beginBackgroundTask(withName: "Process entry")
-            if isAlive(entry) {
+            if isAlive(entry), processingEnabled {
                 await process(entry, in: context)
             }
             running.remove(id)
@@ -65,13 +70,12 @@ enum Pipeline {
         }
     }
 
-    /// Runs the pipeline again. With `retranscribe`, the existing transcript is discarded first.
+    /// Keep the previous transcript available until its replacement succeeds.
     static func reprocess(_ entry: Entry, retranscribe: Bool, in context: ModelContext) {
-        if retranscribe {
-            entry.transcript = ""
-            entry.segments = []
-        }
-        entry.status = entry.transcript.isEmpty ? .transcribing : .analyzing
+        // An entry is marked ready before embedding and theme work finish. A
+        // duplicate request during this window must not leave it stuck processing.
+        guard processingEnabled, !running.contains(entry.id) else { return }
+        entry.status = retranscribe || entry.transcript.isEmpty ? .transcribing : .analyzing
         entry.errorMessage = nil
         start(entry, in: context)
     }
@@ -79,8 +83,7 @@ enum Pipeline {
     /// Picks up entries whose processing was cut short by the app being closed, and embeds any
     /// finished entry that is not yet searchable.
     static func resumeUnfinished(in context: ModelContext) {
-        // A device running the sample journal may have a real key in its Keychain.
-        guard !Launch.isDemo, AppConfig.hasAPIKey else { return }
+        guard processingEnabled else { return }
         // Oldest first, so that themes take shape in the order things happened.
         let entries = (try? context.fetch(FetchDescriptor<Entry>(sortBy: [SortDescriptor(\.createdAt)]))) ?? []
         for entry in entries {
@@ -88,7 +91,7 @@ enum Pipeline {
                 start(entry, in: context, behindOthers: true)
             } else if entry.status == .ready, entry.passages.isEmpty, !entry.transcript.isEmpty {
                 Task {
-                    guard let client = try? OpenAIClient.current() else { return }
+                    guard processingEnabled, isAlive(entry), let client = try? OpenAIClient.current() else { return }
                     await embed(entry, client: client, in: context)
                 }
             }
@@ -100,11 +103,20 @@ enum Pipeline {
     }
 
     static func process(_ entry: Entry, client: OpenAIClient? = nil, in context: ModelContext) async {
+        guard entry.status != .local, client != nil || processingEnabled else { return }
         do {
+            let needsBalance = client == nil
             let client = try client ?? OpenAIClient.current()
 
-            if entry.transcript.isEmpty {
+            if entry.status == .transcribing || entry.transcript.isEmpty {
                 entry.status = .transcribing
+                if needsBalance {
+                    let usage = try await client.usage()
+                    guard isAlive(entry) else { return }
+                    guard entry.duration <= Double(usage.remainingSeconds) else {
+                        throw AppError(message: "Your recording is saved. There’s not enough AI allowance for this entry. Check your plan in Settings.")
+                    }
+                }
                 let transcript = try await Transcriber.transcribe(entry.audioURL, client: client, model: AppConfig.transcriptionModel)
                 guard isAlive(entry) else { return }
                 guard !transcript.text.isEmpty else {
@@ -115,12 +127,12 @@ enum Pipeline {
             }
 
             entry.status = .analyzing
-            try? context.save()
+            try context.save()
             try await analyze(entry, client: client, in: context)
             guard isAlive(entry) else { return }
             entry.status = .ready
             entry.errorMessage = nil
-            try? context.save()
+            try context.save()
 
             // The entry is usable now. What follows makes it searchable and updates its themes.
             await embed(entry, client: client, in: context)
@@ -129,7 +141,7 @@ enum Pipeline {
                 await refreshSummary(of: theme, client: client, in: context)
             }
         } catch {
-            Log.pipeline.error("Processing failed: \(error.localizedDescription, privacy: .public)")
+            Log.pipeline.error("Processing failed: \(error.localizedDescription, privacy: .private)")
             guard isAlive(entry) else { return }
             entry.status = .failed
             entry.errorMessage = error.localizedDescription
@@ -176,7 +188,7 @@ enum Pipeline {
         var assigned: [Theme] = []
         for reference in analysis.themes.prefix(3) {
             var theme: Theme?
-            if let id = reference.existing_id, id.hasPrefix("t"), let number = Int(id.dropFirst()), themes.indices.contains(number - 1) {
+            if let id = reference.existing_id, id.hasPrefix("t"), let number = Int(id.dropFirst()), number > 0, number <= themes.count {
                 theme = themes[number - 1]
             } else if let name = reference.new_name?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty {
                 // The model sometimes proposes a "new" theme that already exists under the same name.
@@ -215,14 +227,14 @@ enum Pipeline {
             try? context.save()
         } catch {
             // Not fatal: the entry stays readable and is embedded on the next launch.
-            Log.pipeline.error("Embedding failed: \(error.localizedDescription, privacy: .public)")
+            Log.pipeline.error("Embedding failed: \(error.localizedDescription, privacy: .private)")
         }
     }
 
     // MARK: Theme notes
 
     static func refreshSummary(of theme: Theme, in context: ModelContext) async {
-        guard let client = try? OpenAIClient.current() else { return }
+        guard processingEnabled, let client = try? OpenAIClient.current() else { return }
         await refreshSummary(of: theme, client: client, in: context)
     }
 
@@ -250,7 +262,7 @@ enum Pipeline {
             theme.summary = note
             try? context.save()
         } catch {
-            Log.pipeline.error("Theme note failed: \(error.localizedDescription, privacy: .public)")
+            Log.pipeline.error("Theme note failed: \(error.localizedDescription, privacy: .private)")
         }
     }
 }

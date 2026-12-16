@@ -14,6 +14,7 @@ final class RecordingSession {
     private(set) var saveError: String?
     private var context: ModelContext?
     private var pendingEntry: Entry?
+    private var processOnSave = false
     @ObservationIgnored private var meterUpdates: Task<Void, Never>?
 
     static func handle(_ action: RecordingAction, sessionID: String) async throws {
@@ -33,6 +34,7 @@ final class RecordingSession {
     func start(in context: ModelContext) async throws {
         guard !finished, self.context == nil else { return }
         self.context = context
+        processOnSave = Pipeline.processingEnabled
         try await recorder.start { [weak self] in await self?.perform(.pause) }
         Self.current = self
         guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
@@ -45,7 +47,7 @@ final class RecordingSession {
             startMeter(from: initial)
         } catch {
             // Live Activities are optional. Keep recording if the system declines the request.
-            Logger(subsystem: "com.theoluo.journal", category: "recording").error("Live Activity unavailable: \(error)")
+            Logger(subsystem: "com.theoluo.journal", category: "recording").error("Live Activity unavailable: \(error.localizedDescription, privacy: .private)")
         }
     }
 
@@ -105,15 +107,11 @@ final class RecordingSession {
             recorder.resume()
         case .stop:
             guard let recording = recorder.stop(), let context else { return }
-            if recording.duration >= 1 {
-                let entry = Entry(fileName: recording.fileName, duration: recording.duration, waveform: recording.waveform)
-                context.insert(entry)
-                pendingEntry = entry
-                save()
-            } else {
-                try? FileManager.default.removeItem(at: Recordings.url(for: recording.fileName))
-                finished = true
-            }
+            // Save is never an implicit discard, even for a very short clip.
+            let entry = recording.journalEntry(process: processOnSave && Pipeline.processingEnabled)
+            context.insert(entry)
+            pendingEntry = entry
+            save()
             await endActivity()
             return
         }
@@ -129,7 +127,7 @@ final class RecordingSession {
             pendingEntry = nil
             saveError = nil
             finished = true
-            Pipeline.start(entry, in: context)
+            if entry.isProcessing { Pipeline.start(entry, in: context) }
         } catch {
             saveError = error.localizedDescription
         }
@@ -146,5 +144,14 @@ final class RecordingSession {
         meterUpdates?.cancel()
         Self.current = nil
         await Self.publish(nil, for: id)
+    }
+}
+
+extension Recording {
+    func journalEntry(process: Bool) -> Entry {
+        let entry = Entry(fileName: fileName, duration: duration, waveform: waveform)
+        // Clips shorter than a second can still be played and shared.
+        entry.status = process && duration >= 1 ? .transcribing : .local
+        return entry
     }
 }

@@ -30,6 +30,21 @@ final class AsideUITests: XCTestCase {
     }
 
     @MainActor
+    func testPlanAndPrivacy() {
+        let app = launch()
+        XCTAssertTrue(app.buttons["Settings"].waitForExistence(timeout: 6))
+        app.buttons["Settings"].tap()
+        XCTAssertTrue(app.staticTexts["5 free minutes"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.switches["AI processing"].isEnabled)
+        XCTAssertFalse(app.secureTextFields.firstMatch.exists)
+        snapshot("plan")
+        app.swipeUp()
+        XCTAssertTrue(app.descendants(matching: .any)["Privacy Policy"].firstMatch.waitForExistence(timeout: 4))
+        snapshot("privacy")
+        app.buttons["Done"].tap()
+    }
+
+    @MainActor
     func testRecordSaveAndPlayBack() {
         let app = launch()
         let record = app.buttons["Record a new entry"]
@@ -55,7 +70,7 @@ final class AsideUITests: XCTestCase {
         snapshot("after-recording")
         saved.tap()
 
-        XCTAssertTrue(app.staticTexts["Add your OpenAI API key in Settings."].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Saved on this iPhone."].waitForExistence(timeout: 5))
         let play = app.buttons["Play"]
         let close = app.buttons["Close player"]
         XCTAssertTrue(play.waitForExistence(timeout: 5))

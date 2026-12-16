@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aside · Subscription economics</title>
+<style>
+*{box-sizing:border-box}body{font:16px/1.5 system-ui;color:#252621;background:#f6f5f0;margin:0 auto;padding:5vw;max-width:1130px}h1{font:italic 52px/1.05 Georgia;margin:10px 0}header{border-bottom:1px solid #c8c9c2;padding-bottom:18px;margin-bottom:20px}small,footer{color:#61645f}main{display:grid;grid-template-columns:1fr 1.45fr;gap:22px}section{background:white;border-radius:20px;padding:24px}h2{font-size:17px;margin:0 0 12px}label,.row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:12px 0}input,select{font:inherit;text-align:right;width:95px;padding:6px;border:1px solid #ccc;border-radius:7px;background:#fff;color:inherit}select{width:135px}b,output{font-variant-numeric:tabular-nums}output{display:block;font-size:42px;letter-spacing:-1.5px}aside{margin:18px 0;padding:18px;border-radius:12px;background:#edf4ed}hr{border:none;border-bottom:1px solid #ddd;margin:18px 0}footer{margin-top:22px;font-size:14px}button{background:#282925;color:white;border:0;padding:10px 18px;border-radius:30px;font:inherit}a{color:inherit}@media(max-width:760px){main{grid-template-columns:1fr}h1{font-size:38px}section{padding:18px}}
+</style>
+<header><small>ASIDE　 /　 USD　 /　 DEC 2026</small><h1>What does a subscriber cost?</h1>First month for one group of new users at $4.99 per paid subscription.</header>
+<form id="model"><main>
+<section>
+<h2>Scenario</h2>
+<label>New users<input id="users" type="number" min="1" value="1000" required></label>
+<label>Paying users (%)<input id="conversion" type="number" min="0" max="100" step=".1" value="5" required></label>
+<label>Apple commission<select id="fee"><option>30</option><option>15</option></select></label>
+<label>Hosting and other costs ($)<input id="overhead" type="number" min="0" step=".01" value="25" required></label>
+<label>Free use (% of cap)<input id="trial" type="number" min="0" max="100" value="100" required></label>
+<hr>
+<h2>Monthly use per subscriber</h2>
+<label>Audio minutes<input id="mins" type="number" min="0" max="300" value="300" required></label>
+<label>Entries<input id="entries" type="number" min="0" value="60" required></label>
+<label>Theme updates<input id="themes" type="number" min="0" value="90" required></label>
+<label>Ask replies<input id="asks" type="number" min="0" value="50" required></label>
+<label>Ask input tokens each<input id="context" type="number" min="0" value="4000" required></label>
+<label>Text spend<select id="text"><option value="normal">Estimated</option><option value="cap">Full $0.60</option></select></label>
+<button type="reset">Reset</button>
+</section>
+<section aria-live="polite">
+<h2>Per subscriber</h2><div id="detail"></div>
+<aside>After Apple and AI, before free usage and overhead<output id="unit"></output></aside>
+<h2>First month</h2><div id="group"></div>
+<aside id="net">Estimated contribution<output id="result"></output><div id="threshold"></div></aside>
+<small id="note"></small>
+</section>
+</main></form>
+<footer>Each signup, including conversions, consumes the chosen share of the $0.0375 trial ceiling. No renewals, sales taxes, refunds or regional price differences modeled. The $25 overhead is an example, not a hosting quote. Rounds paying customers down. Estimates assume requests can be served throughout the month. <a href="economics.md">Rates and assumptions</a>.</footer>
+<script>
+const el = id => document.getElementById(id);
+const value = id => Number(el(id).value);
+const usd = x => x.toLocaleString('en-US',{style:'currency',currency:'USD'});
+const row = (label,v) => '<div class="row"><span>'+label+'</span><b>'+v+'</b></div>';
+function calculate() {
+  if (!el('model').checkValidity()) { el('result').textContent='Check inputs'; return; }
+  const n=value('users'), paid=Math.floor(n*value('conversion')/100);
+  const e=value('entries'), t=value('themes'), q=value('asks');
+  const input=e*2500+t*2200+q*value('context'), output=e*750+t*400+q*700;
+  const embeds=value('mins')*350+q*300;
+  const raw=(input*.10+output*.50+embeds*.02)/1e6;
+  const text=el('text').value==='cap'?.60:Math.min(.60,raw);
+  const audio=value('mins')*.0045, proceeds=4.99*(1-value('fee')/100);
+  const unit=proceeds-audio-text, free=n*.0375*value('trial')/100;
+  const costs=free+value('overhead'), net=unit*paid-costs;
+  const needed=Math.ceil(costs/unit);
+  el('detail').innerHTML=row('Proceeds after Apple',usd(proceeds))+row('Transcription',usd(audio))+
+    row('Input / output tokens',input.toLocaleString()+' / '+output.toLocaleString())+
+    row('Embedding tokens',embeds.toLocaleString())+row('Text and search before cap','$'+raw.toFixed(4))+
+    row('Total AI cost',usd(audio+text));
+  el('unit').textContent=usd(unit);
+  el('group').innerHTML=row('Paying users',paid)+row('Proceeds after Apple',usd(proceeds*paid))+
+    row('Subscription AI costs',usd((audio+text)*paid))+row('Trial AI costs',usd(free))+row('Overhead',usd(value('overhead')));
+  el('result').textContent=usd(net);
+  el('net').style.background=net>=0?'#edf4ed':'#fce7dc';
+  el('threshold').textContent='Break-even requires '+needed+' paying users ('+(100*needed/n).toFixed(2)+'%).';
+  el('note').textContent=raw>.6?'This workload exceeds the text limit. Some requests would be declined.':'Output tokens include reasoning. No caching discount assumed.';
+}
+el('model').oninput=calculate;
+el('model').onreset=()=>setTimeout(calculate);
+calculate();
+</script>
+</html>

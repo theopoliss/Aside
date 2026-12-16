@@ -47,16 +47,15 @@ struct ImportSection: View {
                 progress = (done, total)
             }
             progress = nil
-            result = outcome.summary + Importer.keyReminder(after: outcome)
+            result = outcome.summary + Importer.processingReminder(after: outcome)
         }
     }
 }
 
 extension Importer {
-    /// Imported entries wait, marked as failed, until there is a key to process them with.
-    static func keyReminder(after outcome: Outcome) -> String {
-        outcome.recordings > 0 && !AppConfig.hasAPIKey && !Launch.isDemo
-            ? " Add your OpenAI key, then open each one and tap Try Again to have it summarised."
+    static func processingReminder(after outcome: Outcome) -> String {
+        outcome.recordings > 0 && !Pipeline.processingEnabled && !Launch.isDemo
+            ? " Saved on this iPhone. Enable AI in Settings and tap Transcribe on any entry you want to process."
             : ""
     }
 }

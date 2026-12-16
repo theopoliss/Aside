@@ -10,7 +10,6 @@ struct JournalView: View {
     @State private var isSearching = false
     @State private var isRecording = Launch.has("-record")
     @State private var showingSettings = false
-    @State private var hasAPIKey = AppConfig.hasAPIKey || Launch.isDemo
     @State private var pendingDelete: Entry?
     @State private var revealedID: UUID?
 
@@ -21,17 +20,6 @@ struct JournalView: View {
     var body: some View {
         NavigationStack(path: $path) {
             List {
-                if !hasAPIKey {
-                    Section {
-                        Button {
-                            showingSettings = true
-                        } label: {
-                            Label("Add your OpenAI key to transcribe entries", systemImage: "key")
-                                .font(.journalSummary)
-                        }
-                    }
-                    .listRowBackground(Color.paper)
-                }
                 ForEach(filtered) { entry in
                     JournalEntryRow(entry: entry, revealedID: $revealedID) {
                         path.append(EntryLink(entry: entry))
@@ -89,7 +77,6 @@ struct JournalView: View {
             // edge, where the tab bar already is.
             .searchable(text: $search, isPresented: $isSearching, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "Search")
             .sheet(isPresented: $showingSettings, onDismiss: {
-                hasAPIKey = AppConfig.hasAPIKey || Launch.isDemo
                 Pipeline.resumeUnfinished(in: context)
             }) {
                 SettingsView()
@@ -176,7 +163,7 @@ struct EntryRow: View {
                     .font(.journalAction)
                     .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
                     .fixedSize(horizontal: false, vertical: true)
-                if entry.isProcessing {
+                if entry.isProcessing && (Launch.isDemo || Pipeline.processingEnabled) {
                     ProgressView()
                         .controlSize(.small)
                         .tint(Color.journalMuted)

@@ -22,7 +22,7 @@ struct RootView: View {
             tab = .journal
             Task {
                 let outcome = await Importer.importFiles(at: [url], in: context)
-                importResult = outcome.summary + Importer.keyReminder(after: outcome)
+                importResult = outcome.summary + Importer.processingReminder(after: outcome)
             }
         }
         .alert("Import", isPresented: Binding(get: { importResult != nil }, set: { if !$0 { importResult = nil } })) {

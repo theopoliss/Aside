@@ -2,40 +2,73 @@ import SwiftUI
 
 struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
-    @State private var apiKey = AppConfig.apiKey ?? ""
-    @AppStorage(AppConfig.Key.transcription) private var transcription = ""
-    @AppStorage(AppConfig.Key.fast) private var fast = ""
-    @AppStorage(AppConfig.Key.deep) private var deep = ""
+    @AppStorage(AppConfig.consentKey) private var consent = false
+    @State private var asking = false
+    @State private var plan = Subscription()
+    @State private var balance: Allowance?
+    @State private var error: String?
+
+    private var available: Bool { !Launch.isDemo && AppConfig.serviceURL != nil }
+    private var enabled: Bool { consent && available }
 
     var body: some View {
         NavigationStack {
             Form {
                 Section {
-                    SecureField("sk-…", text: $apiKey)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        // Saved as it is typed, like the fields below, so that swiping the
-                        // sheet away keeps it and an import started from here can use it.
-                        .onChange(of: apiKey) {
-                            AppConfig.apiKey = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
-                        }
-                } header: {
-                    Text("OpenAI API Key")
+                    Toggle("AI processing", isOn: Binding(get: { enabled }, set: { value in
+                        if value { asking = true } else { consent = false }
+                    }))
+                    .disabled(!available)
                 } footer: {
-                    Text("Kept in this device's Keychain. Recordings and transcripts are sent to OpenAI to be transcribed and summarised; everything else stays on this iPhone.")
+                    Text(available
+                        ? "Automatically transcribe and summarize new recordings and imports. Older local recordings stay on your iPhone until you choose Transcribe."
+                        : "AI is unavailable in this build. You can still record, import and listen on this iPhone.")
                 }
 
                 Section {
-                    ModelField(label: "Transcription", text: $transcription, fallback: AppConfig.Default.transcription)
-                    ModelField(label: "Each entry", text: $fast, fallback: AppConfig.Default.fast)
-                    ModelField(label: "Across entries", text: $deep, fallback: AppConfig.Default.deep)
+                    if let balance, enabled {
+                        LabeledContent(balance.subscribed ? "This month" : "Free allowance",
+                                       value: "\(balance.remainingSeconds / 60)m \(balance.remainingSeconds % 60)s left")
+                        ProgressView(value: Double(balance.remainingSeconds), total: Double(balance.limitSeconds))
+                            .tint(.primary)
+                        if !balance.textRemaining { Text("You’ve used your AI text allowance.") }
+                    } else {
+                        Text("5 free minutes").font(.headline)
+                        Text("Try transcription, summaries, themes and Ask with a one-time allowance.")
+                    }
+                    if let error {
+                        Text(error).foregroundStyle(.secondary)
+                        Button("Refresh allowance") { Task { await refresh() } }
+                    }
+                }
+
+                Section {
+                    Text("300 minutes per month").font(.headline)
+                    Text("Includes transcription, summaries, themes and Ask. Unused minutes don’t roll over.")
+                    if plan.isSubscribed {
+                        Button("Manage Subscription") { Task { await plan.manage() } }
+                    } else if let price = plan.price {
+                        Button("Subscribe for \(price) per month") {
+                            Task { await plan.purchase() }
+                        }
+                        .disabled(!enabled || balance == nil || plan.isBusy)
+                    }
+                    if available {
+                        Button("Restore Purchases") { Task { await plan.restore() } }.disabled(plan.isBusy)
+                        if let message = plan.message { Text(message).foregroundStyle(.secondary) }
+                    }
                 } header: {
-                    Text("Models")
+                    Text("Aside Plus")
                 } footer: {
-                    Text("“Each entry” writes titles, summaries and highlights, and files entries under themes. “Across entries” writes theme notes and answers questions. Leave a field empty to use the default shown.")
+                    Text("Renews monthly until canceled in your Apple Account. Turning off AI won’t cancel your plan. Both plans limit text use separately. Local recording and playback are always free.")
                 }
 
                 ImportSection()
+                Section {
+                    Link("Privacy Policy", destination: URL(string: "https://github.com/theopoliss/Aside/blob/main/docs/privacy.md")!)
+                    Link("Terms of Use", destination: URL(string: "https://www.apple.com/legal/internet-services/itunes/dev/stdeula/")!)
+                    Link("Support", destination: URL(string: "https://github.com/theopoliss/Aside/blob/main/docs/support.md")!)
+                }
             }
             .font(.journalSummary)
             .scrollContentBackground(.hidden)
@@ -44,26 +77,29 @@ struct SettingsView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .principal) { Text("Settings").font(.journalTitle(24)) }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
-                }
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
             }
+            .alert("Allow AI processing?", isPresented: $asking) {
+                Button("Allow") { consent = true }
+                Button("Keep on iPhone", role: .cancel) {}
+            } message: {
+                Text("Aside sends new recordings and imports, pending entries, journal text and themes, questions and recent replies through its Google Firebase service to OpenAI for transcription, summaries, search and Ask. Apple purchase details verify your allowance with Aside. You can turn this off anytime in Settings.")
+            }
+            .task { if available { await plan.load() } }
+            .task(id: enabled) { await refresh() }
+            .onChange(of: plan.isSubscribed) { Task { await refresh() } }
         }
     }
-}
 
-private struct ModelField: View {
-    let label: String
-    @Binding var text: String
-    let fallback: String
-
-    var body: some View {
-        LabeledContent(label) {
-            TextField(fallback, text: $text)
-                .multilineTextAlignment(.trailing)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .font(.body.monospaced())
+    private func refresh() async {
+        balance = nil
+        error = nil
+        guard enabled else { return }
+        do {
+            let result = try await OpenAIClient.current().usage()
+            if !Task.isCancelled { balance = result }
+        } catch {
+            if !Task.isCancelled { self.error = error.localizedDescription }
         }
     }
 }

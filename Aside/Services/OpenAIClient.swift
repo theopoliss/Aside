@@ -1,3 +1,4 @@
+import AVFoundation
 import Foundation
 
 nonisolated struct AppError: LocalizedError, Sendable {
@@ -10,34 +11,63 @@ nonisolated struct ChatMessage: Sendable {
     let content: String
 }
 
-/// Direct calls to the OpenAI API: transcription, the Responses API, and embeddings.
+nonisolated struct Allowance: Decodable, Sendable {
+    let remainingSeconds: Int
+    let limitSeconds: Int
+    let subscribed: Bool
+    let textRemaining: Bool
+}
+
+nonisolated private final class NoRedirect: NSObject, URLSessionTaskDelegate {
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
+        completionHandler(nil)
+    }
+}
+
+/// Apple proofs are sent only to the configured service. The provider key stays on the server.
 nonisolated struct OpenAIClient: Sendable {
-    let apiKey: String
-    var session: URLSession = .shared
+    let baseURL: URL
+    let session: URLSession
+    let headers: @Sendable () async throws -> [String: String]
+    private static let transport = URLSession(configuration: .ephemeral, delegate: NoRedirect(), delegateQueue: nil)
 
     static func current() throws -> OpenAIClient {
-        guard let key = AppConfig.apiKey, !key.isEmpty else {
-            throw AppError(message: "Add your OpenAI API key in Settings.")
+        guard AppConfig.processingEnabled, let url = AppConfig.serviceURL else {
+            throw AppError(message: "Enable AI processing in Journal settings to use this feature.")
         }
-        return OpenAIClient(apiKey: key)
+        return OpenAIClient(baseURL: url, session: transport) {
+            let headers = try await Subscription.signedHeaders()
+            guard AppConfig.processingEnabled else { throw AppError(message: "AI processing is off.") }
+            return headers
+        }
     }
 
-    // MARK: Transcription
+    func usage() async throws -> Allowance {
+        var request = try await makeRequest("usage", timeout: 20)
+        request.httpMethod = "GET"
+        let (data, response) = try await session.data(for: request)
+        try check(data, response)
+        return try JSONDecoder().decode(Allowance.self, from: data)
+    }
 
-    /// Returns plain text. `gpt-transcribe` does not return timestamps; see `Transcriber` for timings.
+    // Send mono PCM for one short chunk. The service meters the bytes it actually
+    // transcribes and constructs its own WAV header, ignoring container metadata.
     func transcribe(fileURL: URL, model: String) async throws -> String {
-        let boundary = "Boundary-\(UUID().uuidString)"
-        var request = makeRequest("audio/transcriptions", timeout: 300)
-        request.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
-
-        var body = Data()
-        for (name, value) in [("model", model), ("response_format", "json")] {
-            body.append("--\(boundary)\r\nContent-Disposition: form-data; name=\"\(name)\"\r\n\r\n\(value)\r\n")
+        let file = try AVAudioFile(forReading: fileURL, commonFormat: .pcmFormatInt16, interleaved: false)
+        let format = file.processingFormat
+        guard file.length > 0, Double(file.length) <= format.sampleRate * 60,
+              let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(file.length)) else {
+            throw AppError(message: "Couldn’t prepare this audio for transcription.")
         }
-        body.append("--\(boundary)\r\nContent-Disposition: form-data; name=\"file\"; filename=\"audio.m4a\"\r\nContent-Type: audio/mp4\r\n\r\n")
-        body.append(try Data(contentsOf: fileURL))
-        body.append("\r\n--\(boundary)--\r\n")
-
+        try file.read(into: buffer)
+        guard let channel = buffer.int16ChannelData?[0], buffer.frameLength > 0 else {
+            throw AppError(message: "Couldn’t read this recording.")
+        }
+        let body = Data(bytes: channel, count: Int(buffer.frameLength) * 2)
+        var request = try await makeRequest("audio/transcriptions", timeout: 240)
+        request.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
+        request.setValue(String(Int(format.sampleRate)), forHTTPHeaderField: "X-Aside-Sample-Rate")
         let (data, response) = try await session.upload(for: request, from: body)
         try check(data, response)
         return try JSONDecoder().decode(TranscriptionResponse.self, from: data).text
@@ -69,7 +99,7 @@ nonisolated struct OpenAIClient: Sendable {
         var body = responsesBody(model: model, messages: [ChatMessage(role: "system", content: system), ChatMessage(role: "user", content: user)], effort: effort)
         if let format { body["text"] = ["format": format] }
 
-        var request = makeRequest("responses")
+        var request = try await makeRequest("responses")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
 
@@ -96,7 +126,7 @@ nonisolated struct OpenAIClient: Sendable {
                 do {
                     var body = responsesBody(model: model, messages: messages, effort: effort)
                     body["stream"] = true
-                    var request = makeRequest("responses", timeout: 300)
+                    var request = try await makeRequest("responses", timeout: 300)
                     request.setValue("application/json", forHTTPHeaderField: "Content-Type")
                     request.httpBody = try JSONSerialization.data(withJSONObject: body)
 
@@ -147,7 +177,7 @@ nonisolated struct OpenAIClient: Sendable {
 
     func embed(_ texts: [String], model: String) async throws -> [[Float]] {
         guard !texts.isEmpty else { return [] }
-        var request = makeRequest("embeddings")
+        var request = try await makeRequest("embeddings")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try JSONSerialization.data(withJSONObject: [
             "model": model, "input": texts, "dimensions": Self.embeddingDimensions,
@@ -161,11 +191,12 @@ nonisolated struct OpenAIClient: Sendable {
 
     // MARK: Plumbing
 
-    private func makeRequest(_ path: String, timeout: TimeInterval = 120) -> URLRequest {
-        var request = URLRequest(url: URL(string: "https://api.openai.com/v1/\(path)")!)
+    private func makeRequest(_ path: String, timeout: TimeInterval = 120) async throws -> URLRequest {
+        var request = URLRequest(url: baseURL.appending(path: path))
         request.httpMethod = "POST"
         request.timeoutInterval = timeout
-        request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
+        for (key, value) in try await headers() { request.setValue(value, forHTTPHeaderField: key) }
+        try Task.checkCancellation()
         return request
     }
 
@@ -228,10 +259,4 @@ nonisolated private struct StreamEvent: Decodable {
     let delta: String?
     let message: String?
     let response: Failed?
-}
-
-nonisolated private extension Data {
-    mutating func append(_ string: String) {
-        append(Data(string.utf8))
-    }
 }
