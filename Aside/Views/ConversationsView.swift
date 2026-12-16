@@ -49,9 +49,11 @@ struct ConversationsView: View {
                     } header: {
                         ListHeader(section.title)
                     }
+                    .listRowBackground(Color.paper)
+                    .listRowInsets(EdgeInsets(top: 8, leading: 22, bottom: 8, trailing: 22))
                 }
             }
-            .listStyle(.insetGrouped)
+            .journalList()
             .overlay {
                 if conversations.isEmpty {
                     ContentUnavailableView(
@@ -65,6 +67,7 @@ struct ConversationsView: View {
             .navigationTitle("Conversations")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .principal) { Text("Conversations").font(.journalTitle(22)) }
                 ToolbarItem(placement: .topBarLeading) {
                     Button("Done") { dismiss() }
                 }
@@ -86,17 +89,17 @@ private struct ConversationRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(conversation.title)
-                .font(.headline)
+                .font(.journalTitle(21))
                 .foregroundStyle(Color.primary)
                 .lineLimit(2)
             if !preview.isEmpty {
                 Text(preview)
-                    .font(.subheadline)
+                    .font(.journalSummary)
                     .foregroundStyle(Color.secondary)
                     .lineLimit(2)
             }
             Text(JournalDates.label(for: conversation.updatedAt))
-                .font(.footnote)
+                .font(.journalMeta)
                 .foregroundStyle(Color.secondary)
                 .padding(.top, 2)
         }

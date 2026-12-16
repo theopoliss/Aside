@@ -10,10 +10,11 @@ struct AskView: View {
     @State private var draft = ""
     @State private var showingConversations = false
     @State private var sends = 0
-    @State private var path = NavigationPath()
     /// The height of the page below the navigation bar.
     @State private var pageHeight: CGFloat = 0
     @FocusState private var isFocused: Bool
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private let suggestions: [(lead: String, rest: String)] = [
         ("What's been on my mind", "this month?"),
@@ -23,7 +24,7 @@ struct AskView: View {
     private let padding: CGFloat = 16
 
     var body: some View {
-        NavigationStack(path: $path) {
+        NavigationStack {
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 12) {
@@ -50,14 +51,16 @@ struct AskView: View {
                     // A task and not `onChange`, which runs in the same update that creates the
                     // message: a scroll asked for there is sometimes dropped, there being
                     // nothing laid out to scroll to yet. A task starts once the update is done.
-                    guard let newest = session.turns.last?.id, pageHeight > 0 else { return }
-                    withAnimation(.spring(response: 0.4, dampingFraction: 1)) {
-                        proxy.scrollTo(newest, anchor: .top)
+                    guard let newest = session.turns.last, pageHeight > 0 else { return }
+                    // Restore directly at the last question. Only animate a new turn.
+                    let animate = newest.isLoading && !reduceMotion
+                    withAnimation(animate ? .spring(response: 0.4, dampingFraction: 1) : nil) {
+                        proxy.scrollTo(newest.id, anchor: .top)
                     }
                 }
             }
             .overlay {
-                if session.turns.isEmpty { greeting }
+                if session.turns.isEmpty && !isFocused { greeting }
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 VStack(spacing: 10) {
@@ -67,11 +70,14 @@ struct AskView: View {
                 .padding(.vertical, 8)
                 .background { ScrollEdgeFade() }
             }
-            .animation(.spring(response: 0.35, dampingFraction: 1), value: session.turns.isEmpty)
+            .animation(reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 1), value: sends)
             .sensoryFeedback(.impact(weight: .light), trigger: sends)
+            .background(Color.paper)
+            .toolbarBackground(Color.paper, for: .navigationBar)
             .navigationTitle("Ask")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .principal) { Text("Ask").font(.journalTitle(27)) }
                 if !conversations.isEmpty {
                     ToolbarItem(placement: .topBarLeading) {
                         Button("Conversations", systemImage: "clock.arrow.circlepath") {
@@ -98,13 +104,9 @@ struct AskView: View {
                 session.restore(in: context)
             }
             .journalDestinations()
-            .bottomChrome(tab: .ask, depth: path.count)
-            // Measured out here, around the composer and the room kept for the tab bar, so
-            // that neither of them counts: everything below the navigation bar, including what
-            // those and the keyboard cover. Deliberately not the visible height of the
-            // conversation, which changes while a message is being sent (the keyboard leaves,
-            // the tab bar returns, the suggestions go) and would be out of date when the scroll
-            // happens, stopping the message short of the top.
+            .miniPlayerInset()
+            // Measure the whole page, including the bottom insets, so dismissing the
+            // keyboard or suggestions doesn't change the scroll target mid-send.
             .onGeometryChange(for: CGFloat.self) { proxy in
                 (proxy.size.height + proxy.safeAreaInsets.bottom).rounded()
             } action: { height in
@@ -114,11 +116,16 @@ struct AskView: View {
     }
 
     private var greeting: some View {
-        VStack(spacing: 8) {
-            Text("What do you want to look back on?")
-                .font(.title2.weight(.semibold))
+        VStack(spacing: 14) {
+            Image("AsideMark").accessibilityHidden(true)
+            let emphasis = Text("look back on?").font(.journalItalic(33, relativeTo: .largeTitle))
+            Text("What do you want to \(emphasis)")
+                .font(.journalTitle(33, relativeTo: .largeTitle))
+                .tracking(-0.7)
+                .fixedSize(horizontal: false, vertical: true)
             Text("Answers come from your own entries.")
-                .foregroundStyle(.secondary)
+                .font(.journalSummary)
+                .foregroundStyle(Color.journalMuted)
         }
         .multilineTextAlignment(.center)
         .padding(.horizontal, 32)
@@ -134,15 +141,15 @@ struct AskView: View {
                     } label: {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(suggestion.lead)
-                                .fontWeight(.semibold)
+                                .font(.journalLabel)
                                 .foregroundStyle(Color.primary)
                             Text(suggestion.rest)
-                                .foregroundStyle(Color.secondary)
+                                .foregroundStyle(Color.journalMuted)
                         }
-                        .font(.subheadline)
+                        .font(.journalMeta)
                         .padding(.horizontal, 16)
                         .padding(.vertical, 12)
-                        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                        .background(Color.wash, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                     }
                     .buttonStyle(PressScale())
                     .accessibilityLabel("\(suggestion.lead) \(suggestion.rest)")
@@ -157,7 +164,9 @@ struct AskView: View {
     /// The text field and one button, which sends, or stops the reply while one is being written.
     private var composer: some View {
         HStack(alignment: .bottom, spacing: 6) {
-            TextField("Ask about your journal", text: $draft, axis: .vertical)
+            TextField(typeSize.isAccessibilitySize ? "Ask…" : "Ask about your journal", text: $draft, axis: .vertical)
+                .accessibilityLabel("Ask about your journal")
+                .font(.journalBody)
                 .lineLimit(1...5)
                 .focused($isFocused)
                 .padding(.leading, 18)
@@ -171,19 +180,23 @@ struct AskView: View {
             } label: {
                 Image(systemName: session.isBusy ? "stop.fill" : "arrow.up")
                     .font(.subheadline.weight(.bold))
+                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                     .contentTransition(.symbolEffect(.replace))
                     .foregroundStyle(Color(.systemBackground))
                     .frame(width: 34, height: 34)
                     // The fixed label colour: `Color.primary` turns translucent over the bar's material.
                     .background(Color(.label), in: Circle())
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(PressScale())
             .accessibilityLabel(session.isBusy ? "Stop" : "Send")
             .opacity(session.isBusy || hasDraft ? 1 : 0.25)
             .disabled(!session.isBusy && !hasDraft)
-            .padding(6)
+            .padding(2)
         }
-        .chromeSurface(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .background(Color.paper, in: RoundedRectangle(cornerRadius: 24))
+        .overlay(RoundedRectangle(cornerRadius: 24).stroke(Color.primary.opacity(0.2), lineWidth: 1).allowsHitTesting(false))
         .padding(.horizontal, 16)
     }
 
@@ -215,9 +228,10 @@ private struct TurnView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
             Text(turn.question)
+                .font(.journalBody)
                 .padding(.horizontal, 16)
                 .padding(.vertical, 10)
-                .background(Color(.secondarySystemFill), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .background(Color.wash, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
                 .padding(.leading, 48)
                 .frame(maxWidth: .infinity, alignment: .trailing)
 
@@ -265,6 +279,7 @@ private struct ReplyText: View {
                 }
             }
         }
+        .font(.journalBody)
         .lineSpacing(5)
         .textSelection(.enabled)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -301,12 +316,14 @@ private struct ReplyFooter: View {
                                     Text(entry.displayTitle)
                                         .lineLimit(1)
                                 }
-                                .font(.footnote.weight(.medium))
+                                .font(.journalLabel)
                                 .foregroundStyle(Color.primary)
                                 .padding(.horizontal, 12)
                                 .padding(.vertical, 8)
                                 .frame(maxWidth: 240)
-                                .background(Color(.secondarySystemFill), in: Capsule())
+                                .background(Color.wash, in: Capsule())
+                                .frame(minHeight: 44)
+                                .contentShape(Rectangle())
                             }
                             .buttonStyle(PressScale())
                         }
@@ -325,7 +342,7 @@ private struct ReplyFooter: View {
                     .font(.footnote.weight(.medium))
                     .contentTransition(.symbolEffect(.replace))
                     .foregroundStyle(Color.secondary)
-                    .frame(width: 44, height: 32, alignment: .leading)
+                    .frame(width: 44, height: 44, alignment: .leading)
                     .contentShape(Rectangle())
             }
             .accessibilityLabel(justCopied ? "Copied" : "Copy reply")

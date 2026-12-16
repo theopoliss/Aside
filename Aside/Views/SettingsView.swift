@@ -37,9 +37,13 @@ struct SettingsView: View {
 
                 ImportSection()
             }
+            .font(.journalSummary)
+            .scrollContentBackground(.hidden)
+            .background(Color.paper)
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .principal) { Text("Settings").font(.journalTitle(24)) }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }
                 }

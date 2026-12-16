@@ -9,29 +9,23 @@ struct ThemesView: View {
         NavigationStack(path: $path) {
             List(themes) { theme in
                 NavigationLink(value: theme) {
-                    VStack(alignment: .leading, spacing: 4) {
+                    VStack(alignment: .leading, spacing: 5) {
                         Text(theme.name)
-                            .font(.headline)
-                        let preview = theme.summary.isEmpty ? theme.detail : theme.summary
+                            .font(.journalAction)
+                        let detail = theme.detail.trimmingCharacters(in: .whitespacesAndNewlines)
+                        let preview = detail.isEmpty ? theme.summary : detail
                         if !preview.isEmpty {
                             Text(preview)
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(3)
+                                .font(.journalMeta)
+                                .foregroundStyle(Color.journalMuted)
+                                .lineLimit(2)
                         }
-                        HStack {
-                            Text("^[\(theme.entries.count) entry](inflect: true)")
-                            Spacer()
-                            Text(JournalDates.bucket(for: theme.updatedAt) == "Yesterday" ? "Yesterday" : JournalDates.label(for: theme.updatedAt))
-                        }
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                        .padding(.top, 2)
                     }
-                    .padding(.vertical, 4)
                 }
+                .listRowInsets(EdgeInsets(top: 15, leading: 22, bottom: 15, trailing: 22))
+                .listRowBackground(Color.paper)
             }
-            .listStyle(.insetGrouped)
+            .journalList()
             .overlay {
                 if themes.isEmpty {
                     ContentUnavailableView(
@@ -41,8 +35,12 @@ struct ThemesView: View {
                 }
             }
             .navigationTitle("Themes")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .principal) { Text("Themes").font(.journalTitle(27)) }
+            }
             .journalDestinations()
-            .bottomChrome(tab: .themes, depth: path.count)
+            .miniPlayerInset()
             .task {
                 if Launch.has("-openTheme"), path.isEmpty, let first = themes.first {
                     path.append(first)
@@ -79,7 +77,7 @@ struct ThemeDetailView: View {
             Section {
                 if theme.summary.isEmpty {
                     Text(theme.detail.isEmpty ? "A note will appear here once entries have been processed." : theme.detail)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.journalMuted)
                 } else {
                     Text(theme.summary)
                         .lineSpacing(4)
@@ -88,6 +86,10 @@ struct ThemeDetailView: View {
             } header: {
                 ListHeader("Where this stands")
             }
+            .font(.journalBody)
+            .listRowInsets(EdgeInsets(top: 12, leading: 22, bottom: 18, trailing: 22))
+            .listRowBackground(Color.paper)
+            .listRowSeparator(.hidden)
             Section {
                 ForEach(entries) { entry in
                     NavigationLink(value: EntryLink(entry: entry)) {
@@ -103,10 +105,14 @@ struct ThemeDetailView: View {
             } header: {
                 ListHeader(entries.count == 1 ? "1 entry" : "\(entries.count) entries")
             }
+            .listRowInsets(EdgeInsets(top: 14, leading: 22, bottom: 14, trailing: 22))
+            .listRowBackground(Color.paper)
         }
-        .listStyle(.insetGrouped)
+        .journalList()
         .navigationTitle(theme.name)
+        .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            ToolbarItem(placement: .principal) { Text(theme.name).font(.journalTitle(23)).lineLimit(1) }
             ToolbarItem(placement: .topBarTrailing) { menu }
         }
         .alert("Rename Theme", isPresented: $isRenaming) {

@@ -15,22 +15,30 @@ final class Recorder {
 
     private(set) var state: State = .idle
     private(set) var elapsed: Double = 0
-    /// One loudness sample (0...1) every 50 ms since recording began.
-    private(set) var levels: [Float] = []
+    private(set) var lastSampleAt = Date.now
     private(set) var permissionDenied = false
+
+    // Keep the full history for the saved waveform, outside SwiftUI's observation graph.
+    @ObservationIgnored private var levels: [Float] = []
 
     @ObservationIgnored private var recorder: AVAudioRecorder?
     @ObservationIgnored private var fileName = ""
     @ObservationIgnored private var meter: Task<Void, Never>?
     @ObservationIgnored private var interruptions: Task<Void, Never>?
 
-    func start() async throws {
+    /// Snapshot only the visible bars so drawing never retains the whole recording.
+    func recentLevels(_ count: Int) -> [Float] {
+        Array(levels.suffix(count))
+    }
+
+    func start(onInterruption: @escaping @MainActor () async -> Void) async throws {
         guard state == .idle else { return }
         guard await AVAudioApplication.requestRecordPermission() else {
             permissionDenied = true
             throw AppError(message: "Microphone access is off. Turn it on in Settings to record.")
         }
 
+        try Task.checkCancellation()
         let session = AVAudioSession.sharedInstance()
         try session.setCategory(.record, mode: .default)
         try session.setActive(true)
@@ -52,24 +60,31 @@ final class Recorder {
         state = .recording
 
         meter = Task { [weak self] in
+            let clock = ContinuousClock()
+            let interval = Duration.seconds(AudioAnalysis.frame)
+            var next = clock.now + interval
             while !Task.isCancelled {
-                try? await Task.sleep(for: .milliseconds(50))
+                do { try await clock.sleep(until: next) } catch { return }
                 self?.sample()
+                next += interval
+                // After a suspension, don't replay missed meter ticks in a burst.
+                if next < clock.now { next = clock.now + interval }
             }
         }
         // A phone call or Siri pauses the recorder underneath us; reflect that in the UI.
-        interruptions = Task { [weak self] in
+        interruptions = Task {
             let began = NotificationCenter.default
                 .notifications(named: AVAudioSession.interruptionNotification)
                 .compactMap { $0.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt }
                 .filter { $0 == AVAudioSession.InterruptionType.began.rawValue }
-            for await _ in began { self?.pause() }
+            for await _ in began { await onInterruption() }
         }
     }
 
     func pause() {
-        guard state == .recording else { return }
-        recorder?.pause()
+        guard state == .recording, let recorder else { return }
+        recorder.pause()
+        elapsed = recorder.currentTime
         state = .paused
     }
 
@@ -101,6 +116,7 @@ final class Recorder {
         recorder.updateMeters()
         elapsed = recorder.currentTime
         levels.append(AudioAnalysis.normalise(db: recorder.averagePower(forChannel: 0)))
+        lastSampleAt = .now
     }
 
     private func reset() {

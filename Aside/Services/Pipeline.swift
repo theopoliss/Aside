@@ -79,7 +79,8 @@ enum Pipeline {
     /// Picks up entries whose processing was cut short by the app being closed, and embeds any
     /// finished entry that is not yet searchable.
     static func resumeUnfinished(in context: ModelContext) {
-        guard AppConfig.hasAPIKey else { return }
+        // A device running the sample journal may have a real key in its Keychain.
+        guard !Launch.isDemo, AppConfig.hasAPIKey else { return }
         // Oldest first, so that themes take shape in the order things happened.
         let entries = (try? context.fetch(FetchDescriptor<Entry>(sortBy: [SortDescriptor(\.createdAt)]))) ?? []
         for entry in entries {

@@ -63,7 +63,7 @@ final class Entry {
     var audioURL: URL { Recordings.url(for: audioFileName) }
 
     var displayTitle: String {
-        title.isEmpty ? "New Recording" : title
+        title.isEmpty ? "Untitled entry" : title
     }
 
     func matches(_ query: String) -> Bool {

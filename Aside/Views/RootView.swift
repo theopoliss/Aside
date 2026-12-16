@@ -1,86 +1,25 @@
 import SwiftData
 import SwiftUI
 
-enum AppTab: String, CaseIterable, Identifiable {
+private enum AppTab: String {
     case journal, themes, ask
-
-    var id: Self { self }
-
-    var title: String {
-        switch self {
-        case .journal: "Journal"
-        case .themes: "Themes"
-        case .ask: "Ask"
-        }
-    }
-
-    var symbol: String {
-        switch self {
-        case .journal: "book.closed"
-        case .themes: "square.stack.3d.up"
-        case .ask: "sparkles"
-        }
-    }
-}
-
-/// State shared by the bottom bar and the screens it sits on.
-@Observable
-final class Chrome {
-    var tab = AppTab(rawValue: Launch.value(after: "-tab") ?? "") ?? .journal
-    var isRecording = Launch.has("-record")
-    var keyboardVisible = false
-    /// How many screens are pushed over each top-level screen.
-    var depth: [AppTab: Int] = [:]
-    /// False on iPhones with a home button, where the bar needs its own bottom margin.
-    var hasHomeIndicator = true
-
-    /// The tab bar belongs to top-level screens, and the keyboard covers it.
-    var showsTabs: Bool {
-        depth[tab, default: 0] == 0 && !keyboardVisible
-    }
-
-    /// The bar sits a little into the home-indicator area, where a floating system bar would.
-    var barBottomPadding: CGFloat {
-        hasHomeIndicator ? -10 : 10
-    }
 }
 
 struct RootView: View {
     @Environment(\.modelContext) private var context
-    @State private var chrome = Chrome()
+    @State private var tab = AppTab(rawValue: Launch.value(after: "-tab") ?? "") ?? .journal
     @State private var importResult: String?
 
     var body: some View {
-        // A system TabView keeps each tab's state and hides the other tabs from VoiceOver. Its own
-        // bar is hidden on every screen; `BottomBar` stands in for it, over the gap each top-level
-        // screen leaves at the bottom.
-        TabView(selection: $chrome.tab) {
-            Tab(AppTab.journal.title, systemImage: AppTab.journal.symbol, value: AppTab.journal) { JournalView() }
-            Tab(AppTab.themes.title, systemImage: AppTab.themes.symbol, value: AppTab.themes) { ThemesView() }
-            Tab(AppTab.ask.title, systemImage: AppTab.ask.symbol, value: AppTab.ask) { AskView() }
-        }
-        .overlay(alignment: .bottom) {
-            ZStack {
-                if chrome.showsTabs {
-                    BottomBar()
-                        .padding(.horizontal, BottomBar.margin)
-                        .padding(.bottom, chrome.barBottomPadding)
-                        // Slid out of sight, not faded: glass does not render properly while
-                        // it is partly transparent.
-                        .transition(.offset(y: 140))
-                }
-            }
-            .animation(.spring(response: 0.35, dampingFraction: 1), value: chrome.showsTabs)
-            .ignoresSafeArea(.keyboard)
-        }
-        .environment(chrome)
-        .fullScreenCover(isPresented: $chrome.isRecording) {
-            RecordView()
+        TabView(selection: $tab) {
+            Tab("Journal", image: "AsideMark", value: .journal) { JournalView() }
+            Tab("Themes", systemImage: "square.stack.3d.up", value: .themes) { ThemesView() }
+            Tab("Ask", systemImage: "sparkles", value: .ask) { AskView() }
         }
         // A recording sent here from another app's share sheet.
         .onOpenURL { url in
             guard url.isFileURL else { return }
-            chrome.tab = .journal
+            tab = .journal
             Task {
                 let outcome = await Importer.importFiles(at: [url], in: context)
                 importResult = outcome.summary + Importer.keyReminder(after: outcome)
@@ -91,15 +30,7 @@ struct RootView: View {
         } message: {
             Text(importResult ?? "")
         }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
-            chrome.keyboardVisible = true
-        }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
-            chrome.keyboardVisible = false
-        }
         .task {
-            let window = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
-            chrome.hasHomeIndicator = (window?.safeAreaInsets.bottom ?? 34) > 0
             Pipeline.resumeUnfinished(in: context)
         }
     }
@@ -120,7 +51,8 @@ extension View {
         }
         .navigationDestination(for: Theme.self) { theme in
             ThemeDetailView(theme: theme)
-                .bottomChrome()
+                .toolbarVisibility(.hidden, for: .tabBar)
+                .miniPlayerInset()
         }
     }
 }
@@ -179,7 +111,8 @@ struct FlowLayout: Layout {
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         let positions = arrange(width: bounds.width, subviews: subviews).positions
         for (subview, position) in zip(subviews, positions) {
-            subview.place(at: CGPoint(x: bounds.minX + position.x, y: bounds.minY + position.y), proposal: .unspecified)
+            subview.place(at: CGPoint(x: bounds.minX + position.x, y: bounds.minY + position.y),
+                          proposal: ProposedViewSize(width: bounds.width, height: nil))
         }
     }
 
@@ -190,7 +123,8 @@ struct FlowLayout: Layout {
         var widest: CGFloat = 0
         var positions: [CGPoint] = []
         for subview in subviews {
-            let size = subview.sizeThatFits(.unspecified)
+            // Let a long theme wrap within the reading column at larger text sizes.
+            let size = subview.sizeThatFits(ProposedViewSize(width: width.isFinite ? width : nil, height: nil))
             if x > 0, x + size.width > width {
                 x = 0
                 y += rowHeight + spacing

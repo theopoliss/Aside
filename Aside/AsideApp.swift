@@ -7,6 +7,7 @@ struct AsideApp: App {
     @State private var player = Player()
 
     init() {
+        RecordingSession.clearOrphanedActivities()
         let schema = Schema(JournalSchema.models)
         let configuration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: Launch.isDemo)
         do {

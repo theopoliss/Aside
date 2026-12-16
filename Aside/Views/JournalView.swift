@@ -7,26 +7,15 @@ struct JournalView: View {
     @Query(sort: \Entry.createdAt, order: .reverse) private var entries: [Entry]
     @State private var path = NavigationPath()
     @State private var search = ""
+    @State private var isSearching = false
+    @State private var isRecording = Launch.has("-record")
     @State private var showingSettings = false
     @State private var hasAPIKey = AppConfig.hasAPIKey || Launch.isDemo
     @State private var pendingDelete: Entry?
+    @State private var revealedID: UUID?
 
     private var filtered: [Entry] {
         search.isEmpty ? entries : entries.filter { $0.matches(search) }
-    }
-
-    /// Entries grouped the way Notes groups them: today, yesterday, the last week, then by month.
-    private var sections: [(title: String, entries: [Entry])] {
-        var result: [(title: String, entries: [Entry])] = []
-        for entry in filtered {
-            let title = JournalDates.bucket(for: entry.createdAt)
-            if result.last?.title == title {
-                result[result.count - 1].entries.append(entry)
-            } else {
-                result.append((title, [entry]))
-            }
-        }
-        return result
     }
 
     var body: some View {
@@ -38,44 +27,67 @@ struct JournalView: View {
                             showingSettings = true
                         } label: {
                             Label("Add your OpenAI key to transcribe entries", systemImage: "key")
+                                .font(.journalSummary)
                         }
                     }
+                    .listRowBackground(Color.paper)
                 }
-                ForEach(sections, id: \.title) { section in
-                    Section {
-                        ForEach(section.entries) { entry in
-                            NavigationLink(value: EntryLink(entry: entry)) {
-                                EntryRow(entry: entry)
-                            }
-                            .swipeActions {
-                                Button("Delete", systemImage: "trash") { pendingDelete = entry }
-                                    .tint(.red)
-                            }
-                        }
-                    } header: {
-                        ListHeader(section.title)
+                ForEach(filtered) { entry in
+                    JournalEntryRow(entry: entry, revealedID: $revealedID) {
+                        path.append(EntryLink(entry: entry))
+                    } requestDelete: {
+                        pendingDelete = entry
                     }
                 }
             }
-            .listStyle(.insetGrouped)
+            .journalList()
+            .contentMargins(.top, 0, for: .scrollContent)
+            .onScrollPhaseChange { _, phase in
+                if phase == .interacting { revealedID = nil }
+            }
+            .onChange(of: isSearching) { revealedID = nil }
+            .onDisappear { revealedID = nil }
             .overlay {
                 if entries.isEmpty {
-                    ContentUnavailableView("No entries yet", systemImage: "waveform", description: Text("Tap the red button and start talking."))
+                    VStack(spacing: 12) {
+                        Image("AsideMark").accessibilityHidden(true)
+                        Text("What’s on your mind?")
+                            .font(.title2.weight(.semibold))
+                        Text("Tap New entry to start recording.")
+                            .font(.journalSummary)
+                            .foregroundStyle(Color.journalMuted)
+                    }
+                    .multilineTextAlignment(.center)
+                    .padding(24)
+                    .allowsHitTesting(false)
                 } else if filtered.isEmpty {
                     ContentUnavailableView.search(text: search)
                 }
             }
             .navigationTitle("Aside")
+            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .principal) { AsideWordmark() }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Settings", systemImage: "gearshape") { showingSettings = true }
                 }
             }
             .journalDestinations()
-            .bottomChrome(tab: .journal, depth: path.count)
+            .miniPlayerInset {
+                if !isSearching {
+                    RecordButton { isRecording = true }
+                        .padding(.bottom, player.miniPlayerEntry == nil ? 12 : 0)
+                }
+            }
+            .onChange(of: isRecording, initial: true) { _, presented in
+                player.setRecordingPresented(presented)
+            }
+            .fullScreenCover(isPresented: $isRecording) {
+                RecordView()
+            }
             // Pinned to the navigation bar: the default placement on newer systems is the bottom
             // edge, where the tab bar already is.
-            .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "Search")
+            .searchable(text: $search, isPresented: $isSearching, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "Search")
             .sheet(isPresented: $showingSettings, onDismiss: {
                 hasAPIKey = AppConfig.hasAPIKey || Launch.isDemo
                 Pipeline.resumeUnfinished(in: context)
@@ -87,7 +99,9 @@ struct JournalView: View {
                 set: { if !$0 { pendingDelete = nil } }
             ), titleVisibility: .visible) {
                 Button("Delete Entry", role: .destructive) {
-                    pendingDelete?.delete(from: context, player: player)
+                    withAnimation(.smooth(duration: 0.25)) {
+                        pendingDelete?.delete(from: context, player: player)
+                    }
                     pendingDelete = nil
                 }
             }
@@ -100,70 +114,87 @@ struct JournalView: View {
     }
 }
 
-/// A section title set the way Notes sets them: bold, in the text colour, not small capitals.
+private struct RecordButton: View {
+    let action: () -> Void
+    @State private var taps = 0
+
+    var body: some View {
+        InkAction(title: "New entry") {
+            Image(systemName: "waveform")
+                .font(.system(size: 19, weight: .semibold))
+        } action: {
+            taps += 1
+            action()
+        }
+        .accessibilityLabel("Record a new entry")
+        .sensoryFeedback(.impact, trigger: taps)
+        .padding(.top, 12)
+    }
+}
+
 struct ListHeader: View {
     let title: String
 
-    init(_ title: String) {
-        self.title = title
-    }
+    init(_ title: String) { self.title = title }
 
     var body: some View {
-        Text(title)
-            .font(.title3.bold())
-            .foregroundStyle(Color.primary)
-            .textCase(nil)
-            .listRowInsets(EdgeInsets(top: 12, leading: 4, bottom: 8, trailing: 4))
+        HStack(spacing: 14) {
+            Text(title)
+                .font(.journalLabel)
+                .foregroundStyle(Color.journalMuted)
+                .textCase(nil)
+                .fixedSize(horizontal: false, vertical: true)
+            Rectangle()
+                .fill(Color.primary.opacity(0.13))
+                .frame(height: 1)
+                .accessibilityHidden(true)
+        }
+        .padding(.top, 8)
+        .padding(.bottom, 6)
+        .listRowInsets(EdgeInsets(top: 0, leading: 22, bottom: 0, trailing: 22))
+        .listRowBackground(Color.paper)
     }
 }
 
 struct EntryRow: View {
     let entry: Entry
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    private var dateLabel: String {
+        let date = entry.createdAt
+        let calendar = Calendar.current
+        if calendar.isDateInToday(date) || calendar.isDateInYesterday(date) {
+            return "\(JournalDates.bucket(for: date)), \(date.formatted(date: .omitted, time: .shortened))"
+        }
+        return date.formatted(date: .abbreviated, time: .omitted)
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(entry.displayTitle)
-                .font(.headline)
-                .lineLimit(2)
-
-            switch entry.status {
-            case .transcribing, .analyzing:
-                HStack(spacing: 8) {
-                    ProgressView().controlSize(.small)
-                    Text(entry.status == .transcribing ? "Transcribing…" : "Summarising…")
-                }
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-            case .failed:
-                Text(entry.errorMessage ?? "Processing failed.")
-                    .font(.subheadline)
-                    .foregroundStyle(.red)
-                    .lineLimit(2)
-            case .ready:
-                if !entry.summary.isEmpty {
-                    Text(entry.summary)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(2)
-                }
-            }
-
+        VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 8) {
-                Text(JournalDates.label(for: entry.createdAt))
-                    .foregroundStyle(.secondary)
-                if !entry.themes.isEmpty {
-                    Text(entry.themes.map(\.name).sorted().joined(separator: ", "))
-                        .foregroundStyle(.tertiary)
-                        .lineLimit(1)
+                Text(entry.displayTitle)
+                    .font(.journalAction)
+                    .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+                    .fixedSize(horizontal: false, vertical: true)
+                if entry.isProcessing {
+                    ProgressView()
+                        .controlSize(.small)
+                        .tint(Color.journalMuted)
+                        .accessibilityLabel(entry.status == .transcribing ? "Transcribing" : "Summarizing")
                 }
-                Spacer(minLength: 8)
-                Text(formatTime(entry.duration))
-                    .monospacedDigit()
-                    .foregroundStyle(.secondary)
             }
-            .font(.footnote)
-            .padding(.top, 2)
+            let layout = typeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+                : AnyLayout(HStackLayout(spacing: 8))
+            layout {
+                Text(dateLabel)
+                if !typeSize.isAccessibilitySize { Spacer(minLength: 0) }
+                Text(formatTime(entry.duration)).monospacedDigit()
+            }
+            .font(.journalMeta)
+            .foregroundStyle(Color.journalMuted)
         }
-        .padding(.vertical, 4)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .multilineTextAlignment(.leading)
     }
 }

@@ -17,13 +17,19 @@ final class Player {
     /// The entry whose detail screen is on show; the mini player hides for it.
     var visibleDetailID: UUID?
 
+    // Loading for a seek is not playback. Keep a paused entry available after its first play.
+    private var hasPlayed = false
+    private var recordingPresented = false
+    var miniPlayerEntry: Entry? {
+        guard hasPlayed, let entry, entry.id != visibleDetailID else { return nil }
+        return entry
+    }
+
     @ObservationIgnored private var audio: AVAudioPlayer?
     @ObservationIgnored private var segmentStarts: [Double] = []
     @ObservationIgnored private var ticker: Task<Void, Never>?
 
-    init() {
-        registerRemoteCommands()
-    }
+    @ObservationIgnored private var remoteTargets: [(MPRemoteCommand, Any)] = []
 
     /// Prepares an entry for playback. Returns false when its audio file cannot be opened.
     @discardableResult
@@ -33,7 +39,6 @@ final class Player {
         guard let audio = try? AVAudioPlayer(contentsOf: entry.audioURL) else { return false }
         audio.enableRate = true
         audio.rate = rate
-        audio.prepareToPlay()
         self.audio = audio
         self.entry = entry
         title = entry.displayTitle
@@ -48,12 +53,24 @@ final class Player {
         play()
     }
 
+    /// Lock Screen and headphone commands must not switch the microphone session back to playback.
+    func setRecordingPresented(_ presented: Bool) {
+        guard recordingPresented != presented else { return }
+        recordingPresented = presented
+        if presented {
+            pause()
+            releaseNowPlaying()
+        }
+    }
+
     func play() {
-        guard let audio else { return }
+        guard !recordingPresented, let audio else { return }
         let session = AVAudioSession.sharedInstance()
         try? session.setCategory(.playback, mode: .spokenAudio)
         try? session.setActive(true)
         guard audio.play() else { return }
+        if remoteTargets.isEmpty { remoteTargets = registerRemoteCommands() }
+        hasPlayed = true
         isPlaying = true
         updateActiveSegment()
         updateNowPlaying()
@@ -116,12 +133,13 @@ final class Player {
         audio?.stop()
         audio = nil
         entry = nil
+        hasPlayed = false
         isPlaying = false
         currentTime = 0
         duration = 0
         activeSegment = nil
         segmentStarts = []
-        MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+        releaseNowPlaying()
     }
 
     private func updateActiveSegment() {
@@ -131,7 +149,21 @@ final class Player {
 
     // MARK: Lock screen and headphone controls
 
+    /// Preserve the in-app playhead when recording, but relinquish the system media controls.
+    /// Only an explicit Play should claim them again.
+    private func releaseNowPlaying() {
+        guard !remoteTargets.isEmpty else { return }
+        for (command, token) in remoteTargets { command.removeTarget(token) }
+        remoteTargets.removeAll()
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+        let session = AVAudioSession.sharedInstance()
+        if session.category == .playback {
+            try? session.setActive(false, options: .notifyOthersOnDeactivation)
+        }
+    }
+
     private func updateNowPlaying() {
+        guard !remoteTargets.isEmpty, !recordingPresented else { return }
         MPNowPlayingInfoCenter.default().nowPlayingInfo = [
             MPMediaItemPropertyTitle: title,
             MPMediaItemPropertyPlaybackDuration: duration,
@@ -141,34 +173,38 @@ final class Player {
     }
 
     /// The system may call these handlers off the main thread, so each one hops back explicitly.
-    nonisolated private func registerRemoteCommands() {
+    nonisolated private func registerRemoteCommands() -> [(MPRemoteCommand, Any)] {
         let center = MPRemoteCommandCenter.shared()
-        center.playCommand.addTarget { [weak self] _ in
-            Task { @MainActor in self?.play() }
-            return .success
-        }
-        center.pauseCommand.addTarget { [weak self] _ in
-            Task { @MainActor in self?.pause() }
-            return .success
-        }
-        center.togglePlayPauseCommand.addTarget { [weak self] _ in
-            Task { @MainActor in self?.toggle() }
-            return .success
-        }
         center.skipBackwardCommand.preferredIntervals = [15]
-        center.skipBackwardCommand.addTarget { [weak self] _ in
-            Task { @MainActor in self?.skip(-15) }
-            return .success
-        }
         center.skipForwardCommand.preferredIntervals = [15]
-        center.skipForwardCommand.addTarget { [weak self] _ in
-            Task { @MainActor in self?.skip(15) }
-            return .success
+
+        func bind(_ command: MPRemoteCommand, _ action: @escaping @MainActor (Player) -> Void) -> (MPRemoteCommand, Any) {
+            let token = command.addTarget { [weak self] _ in
+                Task { @MainActor in
+                    guard let self, !self.remoteTargets.isEmpty else { return }
+                    action(self)
+                }
+                return .success
+            }
+            return (command, token)
         }
-        center.changePlaybackPositionCommand.addTarget { [weak self] event in
+
+        let seek = center.changePlaybackPositionCommand
+        let seekToken = seek.addTarget { [weak self] event in
             guard let position = (event as? MPChangePlaybackPositionCommandEvent)?.positionTime else { return .commandFailed }
-            Task { @MainActor in self?.seek(to: position) }
+            Task { @MainActor in
+                guard let self, !self.remoteTargets.isEmpty else { return }
+                self.seek(to: position)
+            }
             return .success
         }
+        return [
+            bind(center.playCommand) { $0.play() },
+            bind(center.pauseCommand) { $0.pause() },
+            bind(center.togglePlayPauseCommand) { $0.toggle() },
+            bind(center.skipBackwardCommand) { $0.skip(-15) },
+            bind(center.skipForwardCommand) { $0.skip(15) },
+            (seek, seekToken)
+        ]
     }
 }

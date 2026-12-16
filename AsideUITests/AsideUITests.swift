@@ -14,10 +14,17 @@ final class AsideUITests: XCTestCase {
         return app
     }
 
-    /// Saves a screenshot when `TEST_RUNNER_SCREENSHOT_DIR` is set on the xcodebuild command line.
+    /// Use TEST_RUNNER_SCREENSHOT_DIR=attachments for devices without access to the Mac's filesystem.
     @MainActor
     private func snapshot(_ name: String) {
         guard let folder = ProcessInfo.processInfo.environment["SCREENSHOT_DIR"] else { return }
+        if folder == "attachments" {
+            let image = XCTAttachment(screenshot: XCUIApplication().screenshot())
+            image.name = name
+            image.lifetime = .keepAlways
+            add(image)
+            return
+        }
         let image = XCUIScreen.main.screenshot().pngRepresentation
         try? image.write(to: URL(fileURLWithPath: folder).appendingPathComponent("\(name).png"))
     }
@@ -25,9 +32,10 @@ final class AsideUITests: XCTestCase {
     @MainActor
     func testRecordSaveAndPlayBack() {
         let app = launch()
-        // Tap near the bottom edge: the bar sits partly inside the home-indicator area and must
-        // still respond there.
-        app.buttons["Record a new entry"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9)).tap()
+        let record = app.buttons["Record a new entry"]
+        XCTAssertTrue(record.waitForExistence(timeout: 5))
+        let initialRecordY = record.frame.midY
+        record.tap()
 
         let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow"]
         if allow.waitForExistence(timeout: 2) { allow.tap() }
@@ -41,14 +49,29 @@ final class AsideUITests: XCTestCase {
         sleep(2)
         app.buttons["Finish and save"].tap()
 
-        // With no API key, the entry is kept and says why it could not be processed.
-        let saved = app.staticTexts["Add your OpenAI API key in Settings."].firstMatch
+        // The latest recording precedes the untitled sample. Processing errors live in detail.
+        let saved = app.staticTexts["Untitled entry"].firstMatch
         XCTAssertTrue(saved.waitForExistence(timeout: 10))
         snapshot("after-recording")
         saved.tap()
 
+        XCTAssertTrue(app.staticTexts["Add your OpenAI API key in Settings."].waitForExistence(timeout: 5))
         let play = app.buttons["Play"]
+        let close = app.buttons["Close player"]
         XCTAssertTrue(play.waitForExistence(timeout: 5))
+        app.navigationBars.buttons["Aside"].tap()
+        XCTAssertTrue(saved.waitForExistence(timeout: 3))
+        XCTAssertFalse(close.exists)
+
+        // Even seeking into a real recording must not start a mini-player session.
+        saved.tap()
+        app.buttons["Forward 15 seconds"].tap()
+        app.navigationBars.buttons["Aside"].tap()
+        XCTAssertTrue(saved.waitForExistence(timeout: 3))
+        XCTAssertFalse(close.exists)
+
+        saved.tap()
+        app.buttons["Back 15 seconds"].tap()
         play.tap()
         XCTAssertTrue(app.buttons["Pause"].waitForExistence(timeout: 3), "playback did not start")
         sleep(2)
@@ -60,12 +83,36 @@ final class AsideUITests: XCTestCase {
         app.navigationBars.buttons["Aside"].tap()
         XCTAssertTrue(app.buttons["Close player"].waitForExistence(timeout: 3))
         snapshot("mini-player")
-        // The mini player sits above the tab bar, not on top of it.
-        let record = app.buttons["Record a new entry"]
+        // The mini player, record button and system tabs have separate touch targets.
         XCTAssertTrue(record.isHittable)
-        XCTAssertLessThan(app.buttons["Close player"].frame.maxY, record.frame.minY)
-        app.buttons["Close player"].tap()
-        XCTAssertFalse(app.buttons["Close player"].waitForExistence(timeout: 1))
+        XCTAssertLessThan(record.frame.maxY, close.frame.minY)
+        XCTAssertLessThan(close.frame.maxY, app.tabBars.firstMatch.frame.minY)
+        close.tap()
+        XCTAssertTrue(close.waitForNonExistence(timeout: 2))
+        XCTAssertTrue(record.isHittable)
+        XCTAssertEqual(record.frame.midY, initialRecordY, accuracy: 1)
+    }
+
+    @MainActor
+    func testJournalAndThemePreviews() {
+        let app = launch()
+        XCTAssertTrue(app.staticTexts["Deciding whether to take the Berlin job"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["5:12"].exists)
+        XCTAssertFalse(app.staticTexts["Transcribing…"].exists)
+        XCTAssertTrue(app.descendants(matching: .any)["Transcribing"].exists, app.debugDescription)
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "The offer came through")).firstMatch.exists)
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Job Search")).firstMatch.exists)
+        snapshot("journal")
+
+        app.tabBars.buttons["Themes"].tap()
+        let preview = "Interviews, offers, and deciding whether to leave the current job."
+        XCTAssertTrue(app.staticTexts[preview].waitForExistence(timeout: 5))
+        let summary = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "You have an offer")).firstMatch
+        XCTAssertFalse(summary.exists)
+        snapshot("themes")
+        app.staticTexts[preview].tap()
+        XCTAssertTrue(summary.waitForExistence(timeout: 5))
+        snapshot("theme-detail")
     }
 
     @MainActor
@@ -74,6 +121,7 @@ final class AsideUITests: XCTestCase {
 
         app.staticTexts["Deciding whether to take the Berlin job"].tap()
         XCTAssertTrue(app.staticTexts["Highlights"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Record a new entry"].exists)
         XCTAssertTrue(app.staticTexts["Transcript"].exists)
         snapshot("entry-detail")
 
@@ -81,11 +129,21 @@ final class AsideUITests: XCTestCase {
         app.buttons["Job Search"].tap()
         XCTAssertTrue(app.staticTexts["Where this stands"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Second interview went better than expected"].exists)
+        snapshot("theme-detail")
 
         // The tab bar belongs to top-level screens; pushed screens give the space to their content.
         XCTAssertFalse(app.buttons["Themes"].exists)
-        app.navigationBars.buttons.firstMatch.tap()
-        app.navigationBars.buttons.firstMatch.tap()
+        // Exercise interactive back navigation away from the notification banner area.
+        // Stay above the rows with their own horizontal swipe actions.
+        let edge = app.coordinate(withNormalizedOffset: CGVector(dx: 0.003, dy: 0.20))
+        let across = app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.20))
+        edge.press(forDuration: 0.05, thenDragTo: across)
+        XCTAssertTrue(app.staticTexts["Highlights"].waitForExistence(timeout: 5))
+        // Start the next gesture inside the entry's scroll view, clear of the title.
+        let entryEdge = app.coordinate(withNormalizedOffset: CGVector(dx: 0.003, dy: 0.45))
+        let entryAcross = app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.45))
+        entryEdge.press(forDuration: 0.05, thenDragTo: entryAcross)
+        XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 5))
         app.buttons["Themes"].tap()
         XCTAssertTrue(app.staticTexts["Marathon Training"].waitForExistence(timeout: 5))
         snapshot("themes")
@@ -206,29 +264,28 @@ final class AsideUITests: XCTestCase {
     }
 
     @MainActor
-    func testDraggingAcrossTheTabBarSwitchesTabs() {
+    func testNativeTabsAndJournalRecordButton() {
         let app = launch()
-        let journal = app.buttons["Journal"]
-        let themes = app.buttons["Themes"]
-        let ask = app.buttons["Ask"]
-        XCTAssertTrue(journal.waitForExistence(timeout: 5))
-        XCTAssertTrue(journal.isSelected)
+        let tabs = app.tabBars.firstMatch
+        let record = app.buttons["Record a new entry"]
+        XCTAssertTrue(tabs.waitForExistence(timeout: 5))
+        XCTAssertTrue(tabs.buttons["Journal"].isSelected)
+        XCTAssertTrue(record.isHittable)
+        XCTAssertEqual(record.frame.midX, app.frame.midX, accuracy: 1)
+        XCTAssertLessThan(record.frame.maxY, tabs.frame.minY)
+        snapshot("journal")
 
-        // Drag from the first tab to the last: the tab under the finger on release is selected.
-        journal.press(forDuration: 0.2, thenDragTo: ask)
+        tabs.buttons["Ask"].tap()
         XCTAssertTrue(app.textFields["Ask about your journal"].waitForExistence(timeout: 3))
-        XCTAssertTrue(ask.isSelected)
-
-        // And back one, ending in the middle.
-        ask.press(forDuration: 0.2, thenDragTo: themes)
+        XCTAssertFalse(record.exists)
+        snapshot("ask")
+        tabs.buttons["Themes"].tap()
         XCTAssertTrue(app.navigationBars["Themes"].waitForExistence(timeout: 3))
-        XCTAssertTrue(themes.isSelected)
-        snapshot("after-drag")
+        XCTAssertFalse(record.exists)
 
-        // A plain tap still works.
-        journal.tap()
-        XCTAssertTrue(app.navigationBars["Aside"].waitForExistence(timeout: 3))
-        XCTAssertTrue(journal.isSelected)
+        tabs.buttons["Journal"].tap()
+        XCTAssertTrue(record.waitForExistence(timeout: 3))
+        XCTAssertTrue(record.isHittable)
     }
 
     @MainActor
@@ -252,7 +309,41 @@ final class AsideUITests: XCTestCase {
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         field.tap()
         field.typeText("physio")
+        XCTAssertFalse(app.buttons["Record a new entry"].exists)
+        snapshot("journal-search")
         XCTAssertTrue(app.staticTexts["Long run back to twenty-four kilometres"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.staticTexts["Mum went quiet about the garden"].exists)
+    }
+
+    @MainActor
+    func testSwipeToDeleteStackedEntry() {
+        let app = launch()
+        let row = app.staticTexts["Long run back to twenty-four kilometres"]
+        XCTAssertTrue(row.waitForExistence(timeout: 6))
+        let start = row.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5))
+        let end = start.withOffset(CGVector(dx: -107, dy: 0))
+        start.press(forDuration: 0.05, thenDragTo: end, withVelocity: 285, thenHoldForDuration: 0.2)
+        snapshot("swipe-revealed")
+        let delete = app.buttons["Delete"]
+        XCTAssertTrue(delete.waitForExistence(timeout: 3))
+        delete.tap()
+        XCTAssertTrue(app.buttons["Delete Entry"].waitForExistence(timeout: 3))
+        if app.buttons["Cancel"].exists {
+            app.buttons["Cancel"].tap()
+        } else {
+            // On newer iOS versions the confirmation is a popover.
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.25)).tap()
+        }
+        XCTAssertTrue(app.buttons["Delete Entry"].waitForNonExistence(timeout: 3))
+        XCTAssertTrue(row.exists)
+        // A full swipe is measured against the row width, independent of title length.
+        let rowY = (row.frame.midY - app.frame.minY) / app.frame.height
+        let trailing = app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: rowY))
+        let leading = app.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: rowY))
+        trailing.press(forDuration: 0.05, thenDragTo: leading)
+        XCTAssertTrue(app.buttons["Delete Entry"].waitForExistence(timeout: 4))
+        app.buttons["Delete Entry"].tap()
+        XCTAssertTrue(row.waitForNonExistence(timeout: 4))
+        XCTAssertTrue(app.staticTexts["Mum went quiet about the garden"].exists)
     }
 }

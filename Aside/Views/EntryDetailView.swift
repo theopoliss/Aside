@@ -25,12 +25,12 @@ struct EntryDetailView: View {
 
     private var content: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 32) {
+            VStack(alignment: .leading, spacing: 26) {
                 header
                 status
                 if !entry.highlights.isEmpty {
                     DetailSection("Highlights") {
-                        VStack(alignment: .leading, spacing: 18) {
+                        VStack(alignment: .leading, spacing: 14) {
                             ForEach(entry.highlights.sorted { ($0.start ?? .infinity) < ($1.start ?? .infinity) }) { highlight in
                                 HighlightRow(highlight: highlight) {
                                     player.play(entry, from: highlight.start)
@@ -42,6 +42,7 @@ struct EntryDetailView: View {
                 if !entry.transcript.isEmpty {
                     DetailSection("Transcript") {
                         TranscriptView(entry: entry, segments: segments)
+                            .font(.journalBody)
                     }
                 }
             }
@@ -54,6 +55,8 @@ struct EntryDetailView: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             PlayerBar(entry: entry)
         }
+        .background(Color.paper)
+        .toolbarBackground(Color.paper, for: .navigationBar)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) { menu }
@@ -70,8 +73,6 @@ struct EntryDetailView: View {
             hasStarted = true
             if let startAt {
                 player.play(entry, from: startAt)
-            } else if player.entry == nil {
-                player.load(entry)
             }
         }
         .onDisappear {
@@ -84,37 +85,40 @@ struct EntryDetailView: View {
 
     /// Date, title, themes, then the summary as the lead paragraph.
     private var header: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 10) {
                 Text(entry.createdAt.formatted(date: .long, time: .shortened))
                 Text(formatTime(entry.duration))
                     .monospacedDigit()
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(Color.journalMuted)
             }
-            .font(.footnote)
+            .font(.journalMeta)
             .foregroundStyle(.secondary)
             Text(entry.displayTitle)
-                .font(.title.bold())
+                .font(.journalTitle(34, relativeTo: .largeTitle))
+                .tracking(-0.85)
+                .lineSpacing(2)
             if !entry.themes.isEmpty {
                 FlowLayout(spacing: 8) {
                     ForEach(entry.themes.sorted { $0.name < $1.name }) { theme in
                         NavigationLink(value: theme) {
                             Text(theme.name)
-                                .font(.footnote.weight(.medium))
+                                .font(.journalLabel)
                                 .foregroundStyle(Color.primary)
                                 .padding(.horizontal, 12)
                                 .padding(.vertical, 6)
-                                .background(Color(.secondarySystemFill), in: Capsule())
+                                .background(Color.wash, in: Capsule())
+                                .frame(minHeight: 44)
+                                .contentShape(Rectangle())
                         }
                     }
                 }
             }
             if !entry.summary.isEmpty {
                 Text(entry.summary)
-                    .font(.body)
+                    .font(.journalBody)
                     .lineSpacing(4)
                     .textSelection(.enabled)
-                    .padding(.top, 8)
             }
         }
     }
@@ -186,14 +190,14 @@ private struct DetailSection<Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text(title)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.secondary)
+                .font(.journalLabel)
+                .foregroundStyle(Color.journalMuted)
             content
         }
     }
 }
 
-/// A quote set off by a rule down its leading edge. Tapping it plays from that moment.
+/// Tapping a highlighted quote plays from that moment.
 private struct HighlightRow: View {
     let highlight: Highlight
     var play: () -> Void
@@ -201,17 +205,19 @@ private struct HighlightRow: View {
     var body: some View {
         Button(action: play) {
             HStack(alignment: .top, spacing: 14) {
-                RoundedRectangle(cornerRadius: 1.5)
-                    .fill(Color.primary.opacity(0.18))
-                    .frame(width: 3)
+                Image("AsideMark")
+                    .resizable().scaledToFit()
+                    .frame(width: 20, height: 20)
+                    .foregroundStyle(Color.journalMuted)
+                    .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 6) {
                     Text(highlight.quote)
-                        .font(.title3.weight(.medium))
+                        .font(.journalItalic(23))
                         .lineSpacing(3)
                         .multilineTextAlignment(.leading)
                     if let start = highlight.start {
                         Label(formatTime(start), systemImage: "play.fill")
-                            .font(.caption.weight(.medium).monospacedDigit())
+                            .font(.journalMeta.monospacedDigit())
                             .foregroundStyle(.secondary)
                     }
                 }

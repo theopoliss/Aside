@@ -37,7 +37,7 @@ struct PlayerBar: View {
                 Spacer()
                 Text("-" + formatTime(max(0, duration - time)))
             }
-            .font(.caption.monospacedDigit())
+            .font(.journalMeta.monospacedDigit())
             .foregroundStyle(.secondary)
 
             HStack(spacing: 0) {
@@ -50,9 +50,12 @@ struct PlayerBar: View {
                     if isCurrent { player.toggle() } else { player.play(entry) }
                 } label: {
                     Image(systemName: isPlaying ? "pause.fill" : "play.fill")
-                        .font(.system(size: 36))
+                        .font(.system(size: 21, weight: .medium))
+                        .foregroundStyle(Color.paper)
                         .contentTransition(.symbolEffect(.replace))
-                        .frame(width: 72, height: 56)
+                        .frame(width: 52, height: 52)
+                        .background(Color(.label), in: Circle())
+                        .padding(.horizontal, 10)
                 }
                 .accessibilityLabel(isPlaying ? "Pause" : "Play")
                 Button("Forward 15 seconds", systemImage: "goforward.15") { skip(15) }
@@ -69,7 +72,8 @@ struct PlayerBar: View {
         .padding(.horizontal, 24)
         .padding(.top, 16)
         .padding(.bottom, 4)
-        .background(.bar)
+        .background(Color.paper)
+        .overlay(alignment: .top) { Divider() }
         .sensoryFeedback(.selection, trigger: isPlaying)
         .onAppear { samples = entry.waveform }
         .onChange(of: entry.waveformData) { samples = entry.waveform }
@@ -90,10 +94,11 @@ struct PlayerBar: View {
             }
         } label: {
             Text(speedLabel(player.rate))
-                .font(.subheadline.weight(.semibold).monospacedDigit())
+                .font(.journalLabel.monospacedDigit())
                 .foregroundStyle(.primary)
                 .frame(width: 52, height: 32)
-                .background(Color(.tertiarySystemFill), in: Capsule())
+                .background(Color.wash, in: Capsule())
+                .frame(minHeight: 44)
         }
         .accessibilityLabel("Playback speed")
     }
